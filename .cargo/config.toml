@@ -1,0 +1,36 @@
+# Cargo reads this file for every build run in this repository; a RUSTFLAGS or
+# CARGO_ENCODED_RUSTFLAGS environment variable replaces these flags (The Cargo
+# Book, "Configuration", build.rustflags). build-release.ps1 refuses to run
+# with either set, and adds its one per-machine flag with `--config`, which
+# Cargo joins to these arrays rather than replacing them.
+#
+# - `+crt-static`: both release binaries link the C runtime statically, so they
+#   run on a Windows that has no Visual C++ runtime installed (The Rust
+#   Reference, "Linkage", "Static and dynamic C runtimes").
+# - `linker=rust-lld`, `linker-flavor=lld-link`: link with the LLD linker that
+#   ships with the pinned Rust toolchain (The rustc book, "Codegen Options",
+#   linker and linker-flavor), because it has the next two options.
+# - `/Brepro`: "Use a hash of the executable as the PE header timestamp"
+#   (`rust-lld -flavor link /?`), instead of the time of the link.
+# - `/DEBUG:NONE`: no PDB, the separate debug file Windows debuggers read
+#   (Microsoft Learn, "/DEBUG (Generate debug info)"). With a PDB the
+#   linker's identifiers for it differed between two builds made in
+#   different folders, and so did the timestamp hashed with them.
+
+[target.x86_64-pc-windows-msvc]
+rustflags = [
+    "-C", "target-feature=+crt-static",
+    "-C", "linker=rust-lld",
+    "-C", "linker-flavor=lld-link",
+    "-C", "link-arg=/Brepro",
+    "-C", "link-arg=/DEBUG:NONE",
+]
+
+[target.i686-pc-windows-msvc]
+rustflags = [
+    "-C", "target-feature=+crt-static",
+    "-C", "linker=rust-lld",
+    "-C", "linker-flavor=lld-link",
+    "-C", "link-arg=/Brepro",
+    "-C", "link-arg=/DEBUG:NONE",
+]

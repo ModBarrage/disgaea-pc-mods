@@ -1,0 +1,15 @@
+[package]
+name = "disgaea1-pc-input"
+version = "0.10.0"
+edition.workspace = true
+publish.workspace = true
+description = "Disgaea 1 PC proxy XINPUT9_1_0.dll for the 32-bit Steam build: the mod list, lab tables and Geo speed"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+disgaea1-pc-input-core = { path = "../disgaea1-pc-input-core" }
+
+[lints]
+workspace = true

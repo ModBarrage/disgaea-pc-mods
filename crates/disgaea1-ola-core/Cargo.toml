@@ -1,0 +1,12 @@
+[package]
+name = "disgaea1-ola-core"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "Disgaea PC offset-list archive family: the format code only"
+
+[dependencies]
+disgaea1-imy-core = { path = "../disgaea1-imy-core" }
+
+[lints]
+workspace = true

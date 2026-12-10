@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "id": "geo-speed",
+  "name": "Geo speed",
+  "version": "0.10.0",
+  "exe_sha256": "61328136fe2b947df7e69711d3eb337ea3a03ca888cf4875a96f5231a64297d1",
+  "achievements": "keep",
+  "options": [
+    {"id": "geo-speed", "label": "Geo speed", "flag": 3598}
+  ]
+}

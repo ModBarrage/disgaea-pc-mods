@@ -1,0 +1,9 @@
+[package]
+name = "pspfsv1-core"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "Disgaea PC PSPFS_V1 archives: the reader and writer only"
+
+[lints]
+workspace = true

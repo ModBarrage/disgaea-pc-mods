@@ -1,0 +1,9 @@
+[package]
+name = "disgaea1-imy-core"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "Disgaea PC IMY image and archive compression: the codec only"
+
+[lints]
+workspace = true

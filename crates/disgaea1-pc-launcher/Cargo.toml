@@ -1,0 +1,21 @@
+[package]
+name = "disgaea1-pc-launcher"
+version = "0.10.0"
+edition.workspace = true
+publish.workspace = true
+description = "Native Windows launcher for the Disgaea 1 PC mods: the Mod Menu window, the merged tables and the game start"
+
+[[bin]]
+name = "disgaea-pc-mods"
+path = "src/main.rs"
+
+[dependencies]
+charset = { git = "https://github.com/ModBarrage/arsenal", rev = "5c234f02f7e8207bfaa9a79c04dc4b8754a06757" }
+disgaea1-ola-core = { path = "../disgaea1-ola-core" }
+disgaea1-script-core = { path = "../disgaea1-script-core" }
+json = { git = "https://github.com/ModBarrage/arsenal", rev = "5c234f02f7e8207bfaa9a79c04dc4b8754a06757" }
+pspfsv1-core = { path = "../pspfsv1-core" }
+sha256 = { git = "https://github.com/ModBarrage/arsenal", rev = "5c234f02f7e8207bfaa9a79c04dc4b8754a06757" }
+
+[lints]
+workspace = true

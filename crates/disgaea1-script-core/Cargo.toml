@@ -1,0 +1,9 @@
+[package]
+name = "disgaea1-script-core"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "Disgaea 1 PC START.DAT script records: the binary TALK and SCRIPT codec only"
+
+[lints]
+workspace = true
