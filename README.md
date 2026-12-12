@@ -42,6 +42,9 @@ the registry.
 
 1. Start `disgaea-pc-mods.exe` and press **Play**. Use it every time: started
    from Steam, the game runs without the mods.
+
+   The first time, Windows may show **Windows protected your PC**, because
+   the launcher is not signed: choose **More info**, then **Run anyway**.
 2. **Geo speed starts off.** On the title screen choose **Start**, then
    **Mods**, and switch **Geo speed** to ON.
 3. Open the game's **Settings**. **Geo Speed** is on page 1, set to 2x; left
@@ -90,8 +93,9 @@ measured frame by frame at 1x, 2x and 4x with development builds that
 scripts can drive.
 
 Not tried: the game's text in a language other than English, exclusive full
-screen, a standard (non-administrator) Windows account, and display scaling
-above 100%.
+screen, a standard (non-administrator) Windows account, display scaling
+above 100%, and a PC with Smart App Control switched on, which blocks
+unsigned programs Windows does not yet know.
 
 ## Versions
 
