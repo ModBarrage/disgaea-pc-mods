@@ -1,11 +1,11 @@
 //! A1: byte identity with the Python launcher over the stock SUBDATA.DAT, run by hand:
 //! `DISGAEA1_SUBDATA=<path> DISGAEA1_A1_REFERENCE=<reference.json> cargo test --test a1 -- --ignored`.
 //! The archive stays outside the repository; this file holds no game bytes, only the reference
-//! hashes and command line the Python launcher produced (the run's evidence a1/reference.json).
+//! hashes and command line from the current Python launcher using the Geo Speed pack alone.
 mod common;
 
-use common::{Fake, GEO_MANIFEST, Op, hex, ready_log};
-use disgaea1_pc_launcher::{Choice, Host, join, play, startup};
+use common::{Fake, GEO_MANIFEST, Op, WALK_MANIFEST, hex, ready_log};
+use disgaea1_pc_launcher::{Choice, DLL, Host, join, play, startup};
 use std::collections::BTreeMap;
 
 #[test]
@@ -37,6 +37,8 @@ fn a1_tables_menu_and_command_line_match_the_python_launcher() {
         fake.hashes
             .insert(exe, disgaea1_pc_launcher::GAME_SHA256.to_owned());
         fake.files
+            .insert(join(&game, DLL), b"synthetic proxy DLL".to_vec());
+        fake.files
             .insert(join(&game, "SUBDATA.DAT"), subdata.clone());
         let mods = join(&game, "mods");
         fake.dirs.insert(mods.clone());
@@ -45,6 +47,9 @@ fn a1_tables_menu_and_command_line_match_the_python_launcher() {
             join(&mods, "geo-speed\\mod.json"),
             GEO_MANIFEST.as_bytes().to_vec(),
         );
+        fake.dirs.insert(join(&mods, "walk-speed"));
+        fake.files
+            .insert(join(&mods, "walk-speed\\mod.json"), WALK_MANIFEST.to_vec());
         let options = format!("disgaea1-mod-options 1\ngeo-speed/geo-speed {case}\n");
         fake.files
             .insert(join(&mods, "loader-options.txt"), options.into_bytes());
@@ -58,7 +63,21 @@ fn a1_tables_menu_and_command_line_match_the_python_launcher() {
         let tables = join(&home, "tables");
         for name in ["TALK.DAT", "SCRIPT.DAT", "MENU.TXT"] {
             let bytes = fake.read(&join(&tables, name)).unwrap().expect(name);
-            assert_eq!(hex(&bytes), text(expected.get(name)), "{case} {name}");
+            let reference_bytes = if name == "MENU.TXT" {
+                // The Geo-only reference omits Walk Speed. Its overlapping
+                // rows must stay byte-identical.
+                let menu = String::from_utf8(bytes).unwrap();
+                let walk = "option 3599 walk-speed/walk-speed off Walk speed\n";
+                assert_eq!(menu.matches(walk).count(), 1);
+                menu.replacen(walk, "", 1).into_bytes()
+            } else {
+                bytes
+            };
+            assert_eq!(
+                hex(&reference_bytes),
+                text(expected.get(name)),
+                "{case} {name}"
+            );
         }
         assert_eq!(
             started.line,

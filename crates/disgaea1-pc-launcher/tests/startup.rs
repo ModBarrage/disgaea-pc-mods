@@ -1,8 +1,72 @@
 //! B01-B06: the game check and the saved state.
 mod common;
 
-use common::{Fake, GAME, GEO_MANIFEST, HOME};
+use common::{Fake, GAME, GEO_MANIFEST, HOME, WALK_MANIFEST};
 use disgaea1_pc_launcher::{Fatal, join, startup};
+
+#[test]
+fn advanced_shows_both_shipped_packs_in_release_order() {
+    use disgaea1_pc_launcher::{Control, Event, Window};
+
+    let mut fake = Fake::game().with_packs();
+    fake.put("mods\\other-pack\\mod.json", b"{}");
+    fake.put(
+        "mods\\loader-options.txt",
+        b"disgaea1-mod-options 1\ngeo-speed/geo-speed on\nother-pack/other on\n",
+    );
+    let setup = starting(&mut fake).unwrap();
+    let mut window = Window::new(&setup);
+    window.event(Event::Press(Control::Advanced));
+    assert_eq!(window.labels(), ["Geo speed", "Walk speed"]);
+    assert_eq!(window.pending(), [true, false]);
+    assert_eq!(setup.unsupported, ["other-pack"]);
+}
+
+#[test]
+fn startup_names_the_missing_walk_pack_and_refuses_shared_flags() {
+    let mut fake = Fake::game().with_packs();
+    fake.files.remove(&join(GAME, "mods\\walk-speed\\mod.json"));
+    let error = starting(&mut fake).unwrap_err();
+    assert_eq!(error, Fatal::NoPack("walk-speed"));
+    assert!(
+        error
+            .to_string()
+            .starts_with("mods\\walk-speed\\mod.json is missing")
+    );
+
+    let duplicate = std::str::from_utf8(WALK_MANIFEST)
+        .unwrap()
+        .replace("3599", "3598");
+    fake.put("mods\\walk-speed\\mod.json", duplicate.as_bytes());
+    assert_eq!(starting(&mut fake).unwrap_err(), Fatal::PackOptions);
+}
+
+#[test]
+fn startup_identifies_an_invalid_walk_pack_and_enforces_the_total_option_limit() {
+    let mut fake = Fake::game().with_packs();
+    let walk = std::str::from_utf8(WALK_MANIFEST).unwrap();
+    let wrong_id = walk.replace(r#""id": "walk-speed""#, r#""id": "geo-speed""#);
+    fake.put("mods\\walk-speed\\mod.json", wrong_id.as_bytes());
+    let error = starting(&mut fake).unwrap_err();
+    assert!(matches!(error, Fatal::Manifest("walk-speed", _)));
+    assert!(
+        error
+            .to_string()
+            .starts_with("mods\\walk-speed\\mod.json: ")
+    );
+
+    let geo = GEO_MANIFEST.replace(
+        r#""flag": 3598}"#,
+        r#""flag": 3598}, {"id":"extra","label":"Extra","flag":3597}"#,
+    );
+    let walk = walk.replace(
+        r#""flag":3599}"#,
+        r#""flag":3599},{"id":"extra","label":"Extra","flag":3596},{"id":"fifth","label":"Fifth","flag":3595}"#,
+    );
+    fake.put("mods\\geo-speed\\mod.json", geo.as_bytes());
+    fake.put("mods\\walk-speed\\mod.json", walk.as_bytes());
+    assert_eq!(starting(&mut fake).unwrap_err(), Fatal::PackOptions);
+}
 
 fn starting(fake: &mut Fake) -> Result<disgaea1_pc_launcher::Setup, Fatal> {
     let result = startup(fake, GAME, HOME);
@@ -43,7 +107,7 @@ fn b02_another_game_executable() {
 
 #[test]
 fn b03_loader_json_absent_kept_whole_or_refused() {
-    let mut fake = Fake::game().with_geo();
+    let mut fake = Fake::game().with_packs();
     let setup = starting(&mut fake).unwrap();
     assert!(setup.mod_menu && setup.loader.is_none());
     fake.put(
@@ -71,7 +135,7 @@ fn b03_loader_json_absent_kept_whole_or_refused() {
 
 #[test]
 fn b04_options_file_read_or_refused() {
-    let mut fake = Fake::game().with_geo();
+    let mut fake = Fake::game().with_packs();
     fake.put(
         "mods\\loader-options.txt",
         b"disgaea1-mod-options 1\r\ngeo-speed/geo-speed on\nother/x off\n",
@@ -122,7 +186,7 @@ fn b05_a_missing_pack_is_an_error_before_the_window() {
             );
         }
         let error = starting(&mut fake).unwrap_err();
-        assert_eq!(error, Fatal::NoPack, "{case}");
+        assert_eq!(error, Fatal::NoPack("geo-speed"), "{case}");
         assert_eq!(error.to_string(), NO_PACK, "{case}");
     }
     // The pack comes after the saved state in startup's order: a bad loader.json or options
@@ -137,9 +201,9 @@ fn b05_a_missing_pack_is_an_error_before_the_window() {
 
 #[test]
 fn b05_manifest_options_with_saved_states() {
-    let mut fake = Fake::game().with_geo();
+    let mut fake = Fake::game().with_packs();
     let setup = starting(&mut fake).unwrap();
-    assert_eq!(setup.options.len(), 1);
+    assert_eq!(setup.options.len(), 2);
     let geo = &setup.options[0];
     assert_eq!(
         (
@@ -191,7 +255,7 @@ fn b05_an_unusable_pack_says_what_it_is_and_what_to_do() {
     fake.refuse_read
         .insert(join(GAME, "mods\\geo-speed\\mod.json"));
     let error = starting(&mut fake).unwrap_err();
-    assert!(matches!(error, Fatal::Manifest(_)), "{error:?}");
+    assert!(matches!(error, Fatal::Manifest(_, _)), "{error:?}");
     let shown = error.to_string();
     assert!(
         shown.starts_with("mods\\geo-speed\\mod.json: could not be read: ")
@@ -255,7 +319,7 @@ fn b05_manifest_rules() {
         let mut fake = Fake::game();
         fake.put("mods\\geo-speed\\mod.json", manifest.as_bytes());
         match starting(&mut fake) {
-            Err(error @ Fatal::Manifest(_)) => {
+            Err(error @ Fatal::Manifest(_, _)) => {
                 let shown = error.to_string();
                 assert!(shown.starts_with("mods\\geo-speed\\mod.json: "), "{shown}");
                 assert!(shown.ends_with(REMEDY), "{shown}");
@@ -263,7 +327,7 @@ fn b05_manifest_rules() {
             other => panic!("{manifest}: {other:?}"),
         }
     }
-    let mut fake = Fake::game();
+    let mut fake = Fake::game().with_packs();
     let moded = GEO_MANIFEST.replace(
         "\"flag\": 3598}",
         "\"flag\": 3598, \"mode\": {\"label\": \"Speedy\", \"script\": 12}}",
@@ -277,15 +341,18 @@ fn b05_manifest_rules() {
 
 #[test]
 fn b06_installed_and_unsupported_folders() {
-    let mut fake = Fake::game().with_geo();
+    let mut fake = Fake::game().with_packs();
     let setup = starting(&mut fake).unwrap();
-    assert!(setup.installed == ["geo-speed"] && setup.unsupported.is_empty());
-    let mut fake = Fake::game().with_geo();
+    assert!(setup.installed == ["geo-speed", "walk-speed"] && setup.unsupported.is_empty());
+    let mut fake = Fake::game().with_packs();
     fake.put("mods\\zeta\\mod.json", b"{}");
     fake.put("mods\\alpha\\readme.txt", b"x");
     fake.put("mods\\loose-file.txt", b"x");
     let setup = starting(&mut fake).unwrap();
-    assert_eq!(setup.installed, ["alpha", "geo-speed", "zeta"]);
+    assert_eq!(
+        setup.installed,
+        ["alpha", "geo-speed", "walk-speed", "zeta"]
+    );
     assert_eq!(setup.unsupported, ["alpha", "zeta"]);
 }
 

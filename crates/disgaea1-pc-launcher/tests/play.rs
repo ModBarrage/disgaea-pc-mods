@@ -3,8 +3,8 @@ mod common;
 
 use common::{Fake, GAME, HOME, Op, PID, dll_log, ready_log};
 use disgaea1_pc_launcher::{
-    Answer, Choice, DLL, Decision, Failure, Fatal, LogRead, MENU_ANSWER, MENU_FLAG, Started,
-    TABLES_ANSWER, TABLES_FLAG, command_line, decide, join, play,
+    Answer, Choice, Control, DLL, Decision, Event, Failure, Fatal, LogRead, MENU_ANSWER, MENU_FLAG,
+    Outcome, Started, TABLES_ANSWER, TABLES_FLAG, Window, command_line, decide, join, play,
 };
 use std::collections::BTreeMap;
 
@@ -16,7 +16,7 @@ fn choice(mod_menu: bool, on: bool) -> Choice {
 }
 
 fn ready() -> Fake {
-    let mut fake = Fake::game().with_geo();
+    let mut fake = Fake::game().with_packs();
     fake.answers = vec![(1_000, ready_log())];
     fake
 }
@@ -66,6 +66,49 @@ fn text(fake: &Fake, path: &str) -> String {
 
 fn tables(name: &str) -> String {
     join(&join(HOME, "tables"), name)
+}
+
+#[test]
+fn advanced_choices_reach_the_game_and_survive_restart_independently() {
+    for (geo, walk) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut fake = ready();
+        fake.put("mods\\other\\mod.json", b"unrecognized pack");
+        fake.put(
+            "mods\\loader-options.txt",
+            b"disgaea1-mod-options 1\nother/speed on\n",
+        );
+        let setup = fake.setup();
+        let mut window = Window::new(&setup);
+        window.event(Event::Press(Control::Advanced));
+        for (index, on) in [geo, walk].into_iter().enumerate() {
+            if on {
+                window.event(Event::Toggle(Control::Option(index)));
+            }
+        }
+        window.event(Event::Press(Control::Back));
+        let Some(Outcome::Play(choice)) = window.event(Event::Press(Control::Play)) else {
+            panic!("Play must use the options from Advanced");
+        };
+        play(&mut fake, &setup, &choice).unwrap();
+        check_boundary(&fake);
+        let option = |on| if on { "on" } else { "off" };
+        assert_eq!(
+            text(&fake, &tables("MENU.TXT")),
+            format!(
+                "disgaea1-mod-menu 2\nopen 3600\ndone 3601\n\
+                 option 3598 geo-speed/geo-speed {} Geo speed\n\
+                 option 3599 walk-speed/walk-speed {} Walk speed\n\
+                 keep other/speed on\n",
+                option(geo),
+                option(walk)
+            )
+        );
+        assert_eq!(
+            text(&fake, &join(GAME, "mods\\other\\mod.json")),
+            "unrecognized pack"
+        );
+        assert_eq!(Window::new(&fake.setup()).pending(), [geo, walk]);
+    }
 }
 
 #[test]
@@ -219,7 +262,7 @@ fn b22_mods_folder_is_created_only_for_a_save() {
     run(&mut fake, &choice(true, false)).unwrap();
     let mods = join(GAME, "mods");
     assert!(!fake.ops.contains(&Op::CreateFolder(mods.clone())));
-    let mut fake = Fake::game().with_geo();
+    let mut fake = Fake::game().with_packs();
     run(
         &mut fake,
         &Choice {
@@ -288,7 +331,7 @@ fn b24_tables_and_flags_with_the_mod_menu_on() {
     assert_eq!(started.line, command_line(&argv));
     assert_eq!(
         text(&fake, &tables("MENU.TXT")),
-        "disgaea1-mod-menu 2\nopen 3600\ndone 3601\noption 3598 geo-speed/geo-speed on Geo speed\n"
+        "disgaea1-mod-menu 2\nopen 3600\ndone 3601\noption 3598 geo-speed/geo-speed on Geo speed\noption 3599 walk-speed/walk-speed off Walk speed\n"
     );
     let start = fake
         .ops
@@ -496,7 +539,9 @@ fn b28_launcher_log_snapshots() {
     let log = join(HOME, "launcher.log");
     let mut fake = ready();
     let started = run(&mut fake, &choice(true, true)).unwrap();
-    let head = format!("game {GAME}\nmod menu on\noption geo-speed/geo-speed on\n");
+    let head = format!(
+        "game {GAME}\nmod menu on\noption geo-speed/geo-speed on\noption walk-speed/walk-speed off\n"
+    );
     let writes: Vec<String> = fake
         .ops
         .iter()
@@ -603,7 +648,7 @@ fn b24_option_off_with_the_mod_menu_on_still_passes_the_menu() {
     assert!(started.line.contains(MENU_FLAG) && started.line.contains(TABLES_FLAG));
     assert_eq!(
         text(&fake, &tables("MENU.TXT")),
-        "disgaea1-mod-menu 2\nopen 3600\ndone 3601\noption 3598 geo-speed/geo-speed off Geo speed\n"
+        "disgaea1-mod-menu 2\nopen 3600\ndone 3601\noption 3598 geo-speed/geo-speed off Geo speed\noption 3599 walk-speed/walk-speed off Walk speed\n"
     );
 }
 
@@ -614,11 +659,12 @@ fn b45_every_fatal_error_has_a_message_for_the_window() {
         Fatal::OtherGame("00".into()),
         Fatal::LoaderJson("x".into()),
         Fatal::Options("x".into()),
-        Fatal::Manifest("x".into()),
+        Fatal::Manifest("geo-speed", "x".into()),
+        Fatal::PackOptions,
         Fatal::Running,
         Fatal::Archive,
         Fatal::NoDll,
-        Fatal::NoPack,
+        Fatal::NoPack("geo-speed"),
         Fatal::Tables("x".into()),
         Fatal::MenuTooLong,
         Fatal::Refused("x".into()),
@@ -706,7 +752,7 @@ fn b22_play_reads_the_options_again_and_keeps_other_packs() {
     );
     assert_eq!(
         text(&fake, &tables("MENU.TXT")),
-        "disgaea1-mod-menu 2\nopen 3600\ndone 3601\noption 3598 geo-speed/geo-speed on Geo speed\nkeep other/x on\n"
+        "disgaea1-mod-menu 2\nopen 3600\ndone 3601\noption 3598 geo-speed/geo-speed on Geo speed\noption 3599 walk-speed/walk-speed off Walk speed\nkeep other/x on\n"
     );
     assert!(
         !fake

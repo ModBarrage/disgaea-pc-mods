@@ -1,13 +1,13 @@
 [package]
 name = "disgaea1-pc-input-core"
-version = "0.10.0"
+version = "0.11.0"
 edition.workspace = true
 publish.workspace = true
-description = "Disgaea 1 PC proxy XINPUT9_1_0.dll logic for the 32-bit Steam build: admission, the log, XInput forwarding, the mod list, lab tables and Geo speed"
+description = "Disgaea 1 PC proxy XINPUT9_1_0.dll logic for the 32-bit Steam build: admission, XInput forwarding, lab tables, the mod menu, Geo Speed and Walk Speed"
 
 [target.'cfg(all(target_os = "windows", target_arch = "x86"))'.dependencies]
 disgaea1-script-core = { path = "../disgaea1-script-core" }
-sha256 = { git = "https://github.com/ModBarrage/arsenal", rev = "5c234f02f7e8207bfaa9a79c04dc4b8754a06757" }
+sha256 = { git = "https://github.com/ModBarrage/arsenal", rev = "910e2ab0ca4e52d7fa76a7a94a5506a45ece0f95" }
 
 [lints]
 workspace = true

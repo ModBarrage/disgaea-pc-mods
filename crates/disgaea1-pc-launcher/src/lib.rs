@@ -108,7 +108,7 @@ pub struct Setup {
     pub mod_menu: bool,
     /// `mods\loader.json` as read, kept whole.
     pub loader: Option<json::Value>,
-    /// The geo-speed pack's options with their saved states.
+    /// The shipped packs' options with their saved states, in release order.
     pub options: Vec<MenuOption>,
     /// `mods\loader-options.txt` as read.
     pub saved: BTreeMap<String, bool>,
@@ -232,16 +232,18 @@ pub enum Fatal {
     LoaderJson(String),
     /// `mods\loader-options.txt` cannot be used.
     Options(String),
-    /// `mods\geo-speed\mod.json` cannot be used.
-    Manifest(String),
+    /// A shipped pack manifest cannot be used.
+    Manifest(&'static str, String),
+    /// The shipped packs' combined flags or option count are invalid.
+    PackOptions,
     /// A Disgaea game is running.
     Running,
     /// `SUBDATA.DAT` is missing or not stock.
     Archive,
     /// The proxy DLL is not in the game folder.
     NoDll,
-    /// The geo-speed pack's `mod.json` is not in the game folder (startup, B05).
-    NoPack,
+    /// A shipped pack's `mod.json` is not in the game folder (startup, B05).
+    NoPack(&'static str),
     /// The tables could not be built.
     Tables(String),
     /// The menu file would pass the DLL's limit.
@@ -271,9 +273,12 @@ impl fmt::Display for Fatal {
             ),
             Self::LoaderJson(why) => write!(f, "mods\\loader.json: {why}"),
             Self::Options(why) => write!(f, "mods\\loader-options.txt: {why}"),
-            Self::Manifest(why) => write!(
+            Self::Manifest(pack, why) => write!(
                 f,
-                "mods\\geo-speed\\mod.json: {why}. The mods cannot load without this file: copy the mods folder from the release into the game folder again, beside dis1_st.exe."
+                "mods\\{pack}\\mod.json: {why}. The mods cannot load without this file: copy the mods folder from the release into the game folder again, beside dis1_st.exe."
+            ),
+            Self::PackOptions => f.write_str(
+                "The shipped packs need distinct option flags, four options at most in total. Copy the mods folder from the release into the game folder again, beside dis1_st.exe.",
             ),
             Self::Running => f.write_str("A Disgaea game is already running. Close it, then start disgaea-pc-mods again."),
             Self::Archive => f.write_str(
@@ -283,8 +288,9 @@ impl fmt::Display for Fatal {
                 f,
                 "{DLL} is missing from the game folder, and the mods cannot load without it. Security software may have removed it. Copy it again from the release into the game folder, beside dis1_st.exe."
             ),
-            Self::NoPack => f.write_str(
-                "mods\\geo-speed\\mod.json is missing from the game folder, and the mods cannot load without it. Copy the mods folder from the release into the game folder, beside dis1_st.exe, then start disgaea-pc-mods again.",
+            Self::NoPack(pack) => write!(
+                f,
+                "mods\\{pack}\\mod.json is missing from the game folder, and the mods cannot load without it. Copy the mods folder from the release into the game folder, beside dis1_st.exe, then start disgaea-pc-mods again.",
             ),
             Self::Tables(why) => write!(f, "The game's tables could not be read: {why}"),
             Self::MenuTooLong => f.write_str(

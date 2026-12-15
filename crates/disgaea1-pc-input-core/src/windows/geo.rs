@@ -4,8 +4,7 @@
 //! The mod list's frame (`windows::menu`) calls [`tick`] after the stock
 //! per-frame update returns, with the applied state of the option
 //! `geo-speed/geo-speed`. Code is written only there, when no procedure it
-//! edits is running: the Settings row's thirteen edits while the option is
-//! on, and the Geo speed group's 29 while it is on at 2x or 4x.
+//! edits is running. Settings rows are owned by `windows::settings`.
 //!
 //! The hooks the chain's effects reach ([`Hook::Effect`] and the four after
 //! it) are trampolines: they save every register, the flags and the x87 and
@@ -16,30 +15,13 @@
 use super::menu::game_call;
 use super::{BASE, FlushInstructionCache, GetCurrentProcess, PAGE_EXECUTE_READWRITE};
 use super::{VirtualProtect, read_copy, read_word, runtime};
-use crate::geo::{self, HelpLine, Hook, Speed, Switch};
+use crate::geo::{self, Hook, Speed, Switch};
 use crate::modmenu::Memory;
 use std::io::Read as _;
 use std::ptr;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 
-/// `row(ecx x, edx y; width, layer, colour, label, value, f32 scale)`.
-const ROW: usize = 0xd_d2c0;
-const TEXT_LAYER: usize = 0xc7a7;
-/// The normal and the greyed text colour.
-const TEXT_COLOUR: usize = 0x1a_d538;
-const GREYED_COLOUR: usize = 0x1a_e3e8;
-/// The box width the draw stores (RVA 0x7c905).
-const WIDTH: usize = 0x26_4740;
-/// The scene phase global, and the input byte for left.
-const PHASE: usize = 0x27_729c;
-const LEFT_INPUT: usize = 0x37_8d9f;
-/// The box's right edge.
-const RIGHT: usize = 0x1c0;
-/// Page 1's help pointers, one per stock row (VA 0x8be60c, RVA 0x7e3fc).
-const HELP_POINTERS: usize = 0x4b_e60c;
-/// An empty help line, for a help pointer that cannot be read.
-const NO_HELP: &[u8] = &[0];
 const MODS: &str = "mods";
 const FILE: &str = "geo-speed.txt";
 
@@ -47,8 +29,6 @@ const FILE: &str = "geo-speed.txt";
 static FACTOR: AtomicU32 = AtomicU32::new(0);
 /// The hit pose's frames at that factor, which the flinch stub loads.
 static FLINCH: AtomicU32 = AtomicU32::new(geo::FLINCH);
-/// The Settings row's edits are in place.
-static ROW_ON: AtomicBool = AtomicBool::new(false);
 /// Settings changed the speed; the next tick saves it.
 static CHANGED: AtomicBool = AtomicBool::new(false);
 /// Extra stock calls of the chain owed to the next frame.
@@ -68,29 +48,23 @@ static WAIT_STEP: AtomicU32 = AtomicU32::new(1);
 /// The script lock's loaded address ([`geo::SCRIPT_LOCK`]), which the wait
 /// stub reads the lock through; stored before the stub can be reached.
 static SCRIPT_LOCK_AT: AtomicUsize = AtomicUsize::new(0);
-/// Edits that could not be taken out are left in place: the speed held at
-/// 1x and the row's value fixed.
-static INERT: AtomicBool = AtomicBool::new(false);
 /// [`start`] admitted the executable and Geo speed has not been refused
 /// since: only then are the long sounds sought, prepared and gated
 /// ([`super::sound`]).
 static ADMITTED: AtomicBool = AtomicBool::new(false);
+static FAST: AtomicBool = AtomicBool::new(false);
+static SHARED: AtomicBool = AtomicBool::new(false);
 
 enum State {
     Unread,
     Refused,
-    Ready {
-        /// The Settings row's edits are in place.
-        row: bool,
-        /// The Geo speed group's edits are in place.
-        fast: bool,
-    },
+    Ready { fast: bool },
 }
 
 static STATE: Mutex<State> = Mutex::new(State::Unread);
 
 /// One frame's work, after the stock update, while the option is `enabled`.
-pub(super) fn tick(base: usize, enabled: bool) {
+pub(super) fn tick(base: usize, enabled: bool) -> bool {
     let admitted = enabled && ADMITTED.load(Ordering::Acquire);
     super::sound::frame(base, admitted);
     if CHAINED.load(Ordering::Acquire) {
@@ -110,28 +84,19 @@ pub(super) fn tick(base: usize, enabled: bool) {
         super::sound::sequence(base, FACTOR.load(Ordering::Acquire));
     }
     correct_popups(base);
-    // The next frame's step for scene waits, from what this frame's Geo
-    // hooks stood for; an unreadable lock is no lock.
-    WAIT_STEP.store(
-        WAITS.frame_end(|| read_word(base + geo::SCRIPT_LOCK).is_some_and(|lock| lock != 0)),
-        Ordering::Release,
-    );
     let Ok(mut state) = STATE.lock() else {
-        return;
+        return false;
     };
     if matches!(*state, State::Unread) {
         if !enabled {
-            return;
+            return false;
         }
         *state = match start() {
             Ok(speed) => {
                 set_factor(speed.factor());
                 ADMITTED.store(true, Ordering::Release);
                 log(format_args!("geo speed ready: {}x", speed.factor()));
-                State::Ready {
-                    row: false,
-                    fast: false,
-                }
+                State::Ready { fast: false }
             }
             Err(error) => {
                 log(format_args!("geo speed refused: {error}"));
@@ -139,8 +104,8 @@ pub(super) fn tick(base: usize, enabled: bool) {
             }
         };
     }
-    let State::Ready { mut row, mut fast } = *state else {
-        return;
+    let State::Ready { mut fast } = *state else {
+        return false;
     };
     let speed = speed();
     if CHANGED.swap(false, Ordering::AcqRel) {
@@ -153,23 +118,15 @@ pub(super) fn tick(base: usize, enabled: bool) {
         }
     }
     let result = (|| {
-        if row != enabled {
-            edit(base, &geo::ROW_SITES, enabled)?;
-            row = enabled;
-            ROW_ON.store(enabled, Ordering::Release);
-            log(format_args!(
-                "geo speed settings row {}",
-                if enabled { "on" } else { "off" }
-            ));
-            move_cursor(base, enabled);
-        }
         let want = enabled && speed != Speed::One;
         if fast != want {
             OWED.store(0, Ordering::Release);
             GAUGE.reset();
             WAIT_STEP.store(1, Ordering::Release);
-            edit(base, &geo::SPEED_SITES, want)?;
+            let sites = select_sites(false);
+            edit(base, &sites, want)?;
             fast = want;
+            FAST.store(fast, Ordering::Relaxed);
             log(format_args!(
                 "geo speed calls {}",
                 if want { "hooked" } else { "stock" }
@@ -177,45 +134,71 @@ pub(super) fn tick(base: usize, enabled: bool) {
         }
         Ok::<(), String>(())
     })();
-    *state = State::Ready { row, fast };
+    *state = State::Ready { fast };
     if let Err(error) = result {
         refuse(&mut state, base, &error);
+        return false;
     }
+    enabled
 }
 
 /// Give up for this launch, with every edit that can be put back put back
 /// and the speed held at 1x, where the hooks make the stock calls only. A
 /// group that cannot come out (its bytes are not the DLL's, or a write
-/// fails) stays whole, as `switch` leaves it, and inert: the row's value no
-/// longer changes.
+/// fails) stays whole and inert, as `switch` leaves it.
 fn refuse(state: &mut State, base: usize, error: &str) {
     log(format_args!("geo speed refused: {error}"));
     ADMITTED.store(false, Ordering::Release);
-    if let State::Ready { row, fast } = *state {
+    FAST.store(false, Ordering::Relaxed);
+    if let State::Ready { fast } = *state {
         set_factor(Speed::One.factor());
         OWED.store(0, Ordering::Release);
         GAUGE.reset();
         WAIT_STEP.store(1, Ordering::Release);
-        if fast && let Err(error) = edit(base, &geo::SPEED_SITES, false) {
-            INERT.store(true, Ordering::Release);
+        if fast && let Err(error) = edit(base, &select_sites(false), false) {
             log(format_args!("geo speed calls left hooked at 1x: {error}"));
-        }
-        if row {
-            match edit(base, &geo::ROW_SITES, false) {
-                Ok(()) => {
-                    ROW_ON.store(false, Ordering::Release);
-                    move_cursor(base, false);
-                }
-                Err(error) => {
-                    INERT.store(true, Ordering::Release);
-                    log(format_args!(
-                        "geo speed settings row left in place, inert: {error}"
-                    ));
-                }
-            }
         }
     }
     *state = State::Refused;
+}
+
+fn select_sites(shared: bool) -> Vec<geo::Site> {
+    geo::SPEED_SITES
+        .iter()
+        .copied()
+        .filter(|site| matches!(site.rva, 0x5_c52a | 0x5_c566 | 0xb_651f) == shared)
+        .collect()
+}
+
+/// Install the shared follow and scene-wait sites exactly once, while any
+/// admitted feature uses accelerated pacing.
+pub(super) fn sync_shared(base: usize) -> bool {
+    let want = FAST.load(Ordering::Relaxed) || super::walk::active_factor() > 1;
+    if want == SHARED.load(Ordering::Relaxed) {
+        return true;
+    }
+    match edit(base, &select_sites(true), want) {
+        Ok(()) => {
+            SHARED.store(want, Ordering::Relaxed);
+            WAIT_STEP.store(1, Ordering::Relaxed);
+            true
+        }
+        Err(error) => {
+            log(format_args!("speed shared hooks refused: {error}"));
+            false
+        }
+    }
+}
+
+pub(super) fn stood(stock_frames: u32) {
+    WAITS.stood(stock_frames);
+}
+
+pub(super) fn finish_frame(base: usize) {
+    WAIT_STEP.store(
+        WAITS.frame_end(|| read_word(base + geo::SCRIPT_LOCK).is_some_and(|lock| lock != 0)),
+        Ordering::Release,
+    );
 }
 
 /// The admitted executable, then the speed file: missing is the default,
@@ -264,14 +247,6 @@ fn save(speed: Speed) -> std::io::Result<()> {
     std::fs::rename(&staged, folder.join(FILE))
 }
 
-/// A page-1 cursor on Next Page follows it once the row has come (`on`) or
-/// gone ([`geo::move_cursor`]); a move that does not verify is logged.
-fn move_cursor(base: usize, on: bool) {
-    if !geo::move_cursor(&mut Game(base), on) {
-        log(format_args!("geo speed could not move the Settings cursor"));
-    }
-}
-
 /// The factor the hooks read, and the hit pose's frames with it.
 fn set_factor(factor: u32) {
     FLINCH.store(geo::flinch_frames(factor), Ordering::Release);
@@ -291,9 +266,15 @@ fn edit(base: usize, sites: &[geo::Site], on: bool) -> Result<(), String> {
         }
     }
     let hooks = |hook: Hook| match hook {
-        Hook::Draw => (draw as Fastcall1 as *const ()).addr(),
-        Hook::Help => (help as Fastcall2 as *const ()).addr(),
-        Hook::Change => (change as Fastcall2 as *const ()).addr(),
+        Hook::Draw
+        | Hook::Help
+        | Hook::Change
+        | Hook::SettingsDispatch
+        | Hook::WalkStep
+        | Hook::WalkEnemyStep
+        | Hook::WalkWaitLoad => {
+            unreachable!("only Geo and shared hooks belong to Geo")
+        }
         Hook::Chain => (chain as Plain as *const ()).addr(),
         Hook::Bonus => (bonus as Plain as *const ()).addr(),
         Hook::Tick => (gauge_tick as Fastcall2 as *const ()).addr(),
@@ -317,13 +298,12 @@ fn edit(base: usize, sites: &[geo::Site], on: bool) -> Result<(), String> {
     }
 }
 
-type Fastcall1 = extern "fastcall" fn(usize);
 type Fastcall2 = extern "fastcall" fn(usize, usize);
 type Plain = extern "C" fn() -> usize;
 type Naked = unsafe extern "C" fn();
 
 /// The game's data at its load address, by RVA.
-struct Game(usize);
+pub(super) struct Game(pub(super) usize);
 
 impl Memory for Game {
     fn read(&mut self, address: usize, bytes: &mut [u8]) -> bool {
@@ -338,7 +318,7 @@ impl Memory for Game {
 /// The game's code at its load address, by RVA: a write makes the span
 /// writable, copies, flushes the instruction cache, restores the page's
 /// protection and reads the bytes back.
-struct Code(usize);
+pub(super) struct Code(pub(super) usize);
 
 impl Memory for Code {
     fn read(&mut self, address: usize, bytes: &mut [u8]) -> bool {
@@ -384,106 +364,15 @@ fn log(message: std::fmt::Arguments<'_>) {
     }
 }
 
-fn speed() -> Speed {
+pub(super) fn speed() -> Speed {
     Speed::from_factor(FACTOR.load(Ordering::Acquire)).unwrap_or(Speed::DEFAULT)
 }
 
-/// The cursor is on the new row, page 1's index 10.
-fn on_row(base: usize) -> bool {
-    geo::on_row(
-        ROW_ON.load(Ordering::Acquire),
-        read_word(base + geo::SETTINGS_PAGE),
-        read_word(base + geo::CURSOR),
-    )
-}
-
-/// The Settings draw (`mov ecx, edi; call` at RVA 0x809c2: ECX the box's x,
-/// or negative for the right edge less the width, and no stack words), then
-/// the new row in Next Page's stock place (Next Page is drawn one row lower
-/// by its moved immediates), as the page's own rows are drawn.
-extern "fastcall" fn draw(x: usize) {
-    let base = BASE.load(Ordering::Acquire);
-    // SAFETY: the stock target of the call this hook replaced, with the same
-    // register argument; it reads no other register on entry (RVA 0x7c6e0).
-    let stock: Fastcall1 = unsafe { std::mem::transmute(base + geo::DRAW) };
-    stock(x);
-    if !ROW_ON.load(Ordering::Acquire)
-        || read_word(base + geo::SETTINGS_PAGE) != Some(geo::PAGE as usize)
-    {
-        return;
+pub(super) fn step_setting(left: u8) {
+    if ADMITTED.load(Ordering::Acquire) {
+        set_factor(geo::changed(speed(), left).factor());
+        CHANGED.store(true, Ordering::Release);
     }
-    let Some(width) = read_word(base + WIDTH).filter(|&width| width != 0) else {
-        return;
-    };
-    // The draw's own rule for its box (RVA 0x7c90f..0x7c918).
-    let x = if x.cast_signed() < 0 {
-        RIGHT - width
-    } else {
-        x
-    };
-    let y = geo::row_y(geo::ROW);
-    let colour = if geo::greyed(read_word(base + PHASE)) {
-        GREYED_COLOUR
-    } else {
-        TEXT_COLOUR
-    };
-    let row = [
-        width,
-        TEXT_LAYER,
-        base + colour,
-        geo::LABEL.as_ptr().addr(),
-        speed().label().as_ptr().addr(),
-        1.0_f32.to_bits() as usize,
-    ];
-    // SAFETY: an admitted build, on the game's main thread, inside the
-    // Settings screen's update just after its own draw returned: the call
-    // layout of every page-1 row (RVA 0x7c9c1..0x7c9d1). The strings are
-    // statics.
-    unsafe { game_call(base + ROW, x, y, &row) };
-}
-
-/// The help line (`xor edx, edx; call` at RVA 0x7e457: ECX the text, no
-/// stack words). On the new row ECX holds Next Page's help pointer, replaced
-/// by the row's own text; on Next Page, now index 11, it holds the word past
-/// page 1's help pointers (RVA 0x7e3fc), replaced by Next Page's pointer.
-extern "fastcall" fn help(text: usize, edx: usize) {
-    let base = BASE.load(Ordering::Acquire);
-    let text = match geo::help_line(
-        ROW_ON.load(Ordering::Acquire),
-        read_word(base + geo::SETTINGS_PAGE),
-        read_word(base + geo::CURSOR),
-    ) {
-        HelpLine::Stock => text,
-        HelpLine::Row => geo::HELP.as_ptr().addr(),
-        // Never `text` here: on index 11 it is the word past the pointers.
-        HelpLine::Entry(index) => read_word(base + HELP_POINTERS + index as usize * 4)
-            .unwrap_or_else(|| NO_HELP.as_ptr().addr()),
-    };
-    // SAFETY: the stock target of the call this hook replaced, with both
-    // register arguments as the call site set them.
-    let stock: Fastcall2 = unsafe { std::mem::transmute(base + geo::HELP_LINE) };
-    stock(text, edx);
-}
-
-/// The value-change sound (`call` at RVA 0x8114b: ECX the sound, EDX the
-/// volume, three stack words the caller removes). The screen reaches it for
-/// the new row through its jump table's entry 10, moved to the default case
-/// (RVA 0x81828, 0x80c7e, 0x81358); the change is made here, then the sound
-/// plays.
-extern "fastcall" fn change(sound: usize, volume: usize) {
-    let base = BASE.load(Ordering::Acquire);
-    if !INERT.load(Ordering::Acquire) && on_row(base) && !geo::greyed(read_word(base + PHASE)) {
-        let mut left = [0];
-        if read_copy(base + LEFT_INPUT, &mut left) {
-            let next = geo::changed(speed(), left[0]);
-            set_factor(next.factor());
-            CHANGED.store(true, Ordering::Release);
-        }
-    }
-    // SAFETY: an admitted build, on the game's main thread: the call this
-    // hook replaced, with its registers; the procedure reads its first and
-    // third stack words only (RVA 0xde0d3, 0xde132).
-    unsafe { game_call(base + geo::SOUND, sound, volume, &[0, 0, 0]) };
 }
 
 /// The Geo chain state machine, once a frame as in stock, with the
@@ -676,15 +565,21 @@ fn adjust(hook: Hook, words: *mut u32) {
     let Some((count, _)) = geo::stack_words(hook) else {
         return;
     };
-    let geo = hook != Hook::Follow
-        || geo_words(BASE.load(Ordering::Acquire)).is_some_and(|(phase, step)| {
-            geo::in_sequence(phase, step, CHAINED.load(Ordering::Acquire))
-        });
+    let base = BASE.load(Ordering::Acquire);
+    let mut factor = FACTOR.load(Ordering::Acquire);
+    if hook == Hook::Follow {
+        let in_geo = FAST.load(Ordering::Relaxed)
+            && geo_words(base).is_some_and(|(phase, step)| {
+                geo::in_sequence(phase, step, CHAINED.load(Ordering::Acquire))
+            });
+        factor = if in_geo { factor } else { 1 };
+        factor = factor.max(super::walk::follow_factor(base));
+    }
     // SAFETY: the trampoline passes the address of the hooked call's first
     // stack word; the call site pushed `count` of them (`stack_words`, read
     // at each site in the specimen), live until the stock procedure returns.
     let words = unsafe { std::slice::from_raw_parts_mut(words, count) };
-    geo::adjust_call(hook, words, FACTOR.load(Ordering::Acquire), geo);
+    geo::adjust_call(hook, words, factor, true);
 }
 
 /// The unit damage call (EDX the unit, two stack words the caller removes):
@@ -885,28 +780,35 @@ unsafe extern "C" fn fade() {
 #[unsafe(naked)]
 unsafe extern "C" fn wait() {
     core::arch::naked_asm!(
-        "push eax",
-        "push edx",
-        "mov edx, 1",
-        "mov eax, dword ptr [{lock}]",
-        "cmp dword ptr [eax], 0",
-        "je 2f",
-        "mov edx, dword ptr [{step}]",
-        "2:",
-        "mov eax, dword ptr [esi + 0x20]",
-        "sub eax, edx",
-        "jge 3f",
-        "xor eax, eax",
-        "3:",
+        "pushad",
+        "mov ebx, esp",
+        "sub esp, 544",
+        "and esp, -16",
+        "fxsave [esp]",
+        "sub esp, 8",
+        "push dword ptr [esi + 0x20]",
+        "push esi",
+        "call {apply}",
+        "add esp, 16",
+        "fxrstor [esp]",
+        "mov esp, ebx",
         "mov dword ptr [esi + 0x20], eax",
-        "pop edx",
-        "pop eax",
+        "popad",
         "mov ecx, 0",
         "cmp dword ptr [esi + 0x20], 0",
         "ret",
-        lock = sym SCRIPT_LOCK_AT,
-        step = sym WAIT_STEP,
+        apply = sym apply_wait_debit,
     )
+}
+
+extern "C" fn apply_wait_debit(context: usize, left: u32) -> u32 {
+    let locked = read_word(SCRIPT_LOCK_AT.load(Ordering::Acquire)).is_some_and(|lock| lock != 0);
+    let step = if locked {
+        WAIT_STEP.load(Ordering::Acquire)
+    } else {
+        1
+    };
+    super::walk::debit_wait(context, left, step, locked)
 }
 
 #[cfg(all(test, target_arch = "x86"))]
@@ -958,6 +860,7 @@ mod tests {
 
     #[test]
     fn the_wait_stub_is_the_stock_dec_at_one_and_takes_the_step_under_the_lock() {
+        let _serial = super::super::walk::WAIT_TEST.lock().unwrap();
         const EAX: u32 = 0x1234_5678;
         const EDX: u32 = 0x9abc_def0;
         // Step 1 is the stock `dec`: the zero flag exactly at 0.

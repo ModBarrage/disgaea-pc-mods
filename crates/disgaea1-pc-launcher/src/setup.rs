@@ -5,7 +5,7 @@ use json::Value;
 use std::collections::BTreeMap;
 
 pub(crate) const OPTIONS_HEADER: &str = "disgaea1-mod-options 1";
-pub(crate) const PACK: &str = "geo-speed";
+const PACKS: [&str; 2] = ["geo-speed", "walk-speed"];
 /// The scenario flags the menu script and the list use (menu.py `LOADER_FLAGS`).
 pub(crate) const LOADER_FLAGS: std::ops::RangeInclusive<u64> = 3600..=3601;
 
@@ -31,22 +31,25 @@ pub fn startup(host: &mut impl Host, game: &str, home: &str) -> Result<Setup, Fa
         None => BTreeMap::new(),
         Some(bytes) => read_options(&bytes).map_err(Fatal::Options)?,
     };
-    // The shipped pack is present and valid, or startup says why (B05): a missing one is
-    // Fatal::NoPack, an unreadable one gets the manifest's message and its remedy.
-    let options = match host
-        .read(&join(&join(&mods, PACK), "mod.json"))
-        .map_err(|e| Fatal::Manifest(format!("could not be read: {e}")))?
-    {
-        None => return Err(Fatal::NoPack),
-        Some(bytes) => manifest(&bytes, &saved).map_err(Fatal::Manifest)?,
-    };
+    let mut options = Vec::new();
+    for pack in PACKS {
+        let bytes = host
+            .read(&join(&join(&mods, pack), "mod.json"))
+            .map_err(|e| Fatal::Manifest(pack, format!("could not be read: {e}")))?
+            .ok_or(Fatal::NoPack(pack))?;
+        options.extend(manifest(pack, &bytes, &saved).map_err(|e| Fatal::Manifest(pack, e))?);
+    }
+    let flags: std::collections::BTreeSet<_> = options.iter().map(|option| option.flag).collect();
+    if flags.len() != options.len() || options.len() > 4 {
+        return Err(Fatal::PackOptions);
+    }
     let mut installed = host
         .folders(&mods)
         .map_err(|e| io_error("list", &mods, &e))?;
     installed.sort();
     let unsupported = installed
         .iter()
-        .filter(|name| *name != PACK)
+        .filter(|name| !PACKS.contains(&name.as_str()))
         .cloned()
         .collect();
     Ok(Setup {
@@ -188,8 +191,12 @@ fn text(value: Option<&Value>) -> Option<&str> {
     }
 }
 
-/// The geo-speed pack's manifest (SPEC `manifest`).
-fn manifest(bytes: &[u8], saved: &BTreeMap<String, bool>) -> Result<Vec<MenuOption>, String> {
+/// One shipped pack's manifest (SPEC `manifest`).
+fn manifest(
+    pack: &str,
+    bytes: &[u8],
+    saved: &BTreeMap<String, bool>,
+) -> Result<Vec<MenuOption>, String> {
     let value = json::parse(bytes).map_err(|e| format!("not valid JSON: {e}"))?;
     if !matches!(value, Value::Object(_)) {
         return Err("not a JSON object".to_owned());
@@ -197,8 +204,8 @@ fn manifest(bytes: &[u8], saved: &BTreeMap<String, bool>) -> Result<Vec<MenuOpti
     if integer(value.get("format")) != Some(1) {
         return Err("format must be 1".to_owned());
     }
-    if text(value.get("id")) != Some(PACK) {
-        return Err(format!("id must be {PACK}"));
+    if text(value.get("id")) != Some(pack) {
+        return Err(format!("id must be {pack}"));
     }
     if text(value.get("exe_sha256")) != Some(GAME_SHA256) {
         return Err("built for another dis1_st.exe than the Steam release".to_owned());
@@ -249,9 +256,9 @@ fn manifest(bytes: &[u8], saved: &BTreeMap<String, bool>) -> Result<Vec<MenuOpti
         if options.iter().any(|other| other.id == id) {
             return Err(format!("two options are named {id}"));
         }
-        let key = format!("{PACK}/{id}");
+        let key = format!("{pack}/{id}");
         options.push(MenuOption {
-            pack: PACK.to_owned(),
+            pack: pack.to_owned(),
             id: id.to_owned(),
             label: label.to_owned(),
             flag,

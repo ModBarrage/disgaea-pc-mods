@@ -4,16 +4,8 @@
 //! were read from its code and checked in the running stock game; the hooks
 //! that use this module are in `windows::geo`.
 //!
-//! While the option is on, page 1 of Settings has a twelfth row: "Geo
-//! Speed", whose value is 1x, 2x or 4x, takes Next Page's index 10 and
-//! place, and Next Page moves down to index 11, the last row. Thirteen code
-//! edits make it: the page's row count, box height, mouse hover bound and
-//! mouse click height grow by one row; Next Page's label is drawn one row
-//! lower (two draw paths, two immediates each); the update's jump table
-//! sends index 10 to its default case and the bound's branch sends index 11
-//! to Next Page's case; and three calls of the screen's update and draw
-//! (the draw, the help line and the value-change sound) go through hooks. At
-//! 2x and 4x 29 more edits make the speed group: the three callers of the
+//! Page 1's shared rows live in `settings`. At 2x and 4x, the Geo
+//! speed group reaches the three callers of the
 //! Geo chain state machine (RVA 0x46090) and the three of the Bonus Gauge
 //! drain (RVA 0x455c0), which run its blocking steps faster, the drain's
 //! tick, which keeps the stock one every 5 frames, its rank-up chime, which
@@ -42,21 +34,6 @@ const FILE_HEADER: &str = "disgaea1-geo-speed 1";
 /// A speed file holds at most this many bytes; a reader stops one past it.
 pub(crate) const MAX_FILE: u64 = 64;
 
-/// The new row's index on page 1: Next Page's stock index and place.
-pub(crate) const ROW: u32 = 10;
-/// Next Page's index on page 1 while the new row is there: the last.
-pub(crate) const NEXT_PAGE: u32 = 11;
-/// Next Page's stock index.
-const STOCK_NEXT_PAGE: u32 = 10;
-/// Page 1's first row is drawn at this y, each next one 16 lower (RVA
-/// 0x7e388..0x7e38b draws the cursor the same way).
-const FIRST_ROW_Y: usize = 0x11;
-/// The Settings page whose rows the new row joins.
-pub(crate) const PAGE: u32 = 1;
-/// The stock procedures the hooked calls reach, by RVA: one copy for the
-/// site tables and the hooks that call them on.
-pub(crate) const DRAW: usize = 0x7_c6e0;
-pub(crate) const HELP_LINE: usize = 0xb_3d40;
 pub(crate) const SOUND: usize = 0xd_e090;
 pub(crate) const CHAIN: usize = 0x4_6090;
 pub(crate) const BONUS: usize = 0x4_55c0;
@@ -78,13 +55,7 @@ pub(crate) const DAMAGE: usize = 0x7_6090;
 /// (RVA 0xd089e).
 pub(crate) const POPUP_UPDATE: usize = 0xd_02a0;
 
-/// The game data the hooks read and write, by RVA: the Settings page (VA
-/// 0x5b26d8), its live cursor (VA 0x6772c0), the page-1 cursor it keeps
-/// while closed (VA 0x664750), the Geo chain's state (VA 0x6645f8) and its
-/// countdown (VA 0x8895d4).
-pub(crate) const SETTINGS_PAGE: usize = 0x1b_26d8;
-pub(crate) const CURSOR: usize = 0x27_72c0;
-pub(crate) const KEPT_CURSOR: usize = 0x26_4750;
+/// The Geo chain's state (VA 0x6645f8) and countdown (VA 0x8895d4).
 pub(crate) const CHAIN_STATE: usize = 0x26_45f8;
 pub(crate) const COUNTDOWN: usize = 0x48_95d4;
 /// The battle phase (VA 0x889618) and the enemy turn's step (VA 0x889904),
@@ -102,11 +73,6 @@ pub(crate) const SLOT_SIZE: usize = 0x14;
 /// is set; the scene runtime's reset also writes it (RVA 0xbd4cb). While it
 /// is not 0 the player's input is locked and a scene script drives the game.
 pub(crate) const SCRIPT_LOCK: usize = 0x2b_75a8;
-
-/// The scene phase global reads this while the phase whose Settings rows 5
-/// to 10 are greyed and inert runs (RVA 0x7cf82, 0x80c89); the new row
-/// follows them there.
-pub(crate) const GREYED_PHASE: u32 = 0xa1;
 
 /// Geo animations at stock speed, twice or four times as fast.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -177,60 +143,18 @@ pub(crate) fn enabled<'a>(mut applied: impl Iterator<Item = (&'a str, bool)>) ->
     applied.any(|(key, on)| on && key == KEY)
 }
 
-/// The Settings cursor is on the new row, with its edits in place.
-pub(crate) const fn on_row(row_on: bool, page: Option<usize>, cursor: Option<usize>) -> bool {
-    row_on
-        && matches!(page, Some(page) if page == PAGE as usize)
-        && matches!(cursor, Some(cursor) if cursor == ROW as usize)
-}
-
-/// The y at which page 1's row `index` is drawn.
-pub(crate) const fn row_y(index: u32) -> usize {
-    FIRST_ROW_Y + index as usize * 16
-}
-
-/// Which text the help line shows on page 1.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum HelpLine {
-    /// What the screen picked.
-    Stock,
-    /// The new row's own text.
-    Row,
-    /// Page 1's help pointer at this index: Next Page's, now that its index
-    /// is past the 11 pointers (VA 0x8be60c[11], ends 0x8be638).
-    Entry(u32),
-}
-
-/// The help line for the Settings cursor.
-pub(crate) const fn help_line(
-    row_on: bool,
-    page: Option<usize>,
-    cursor: Option<usize>,
-) -> HelpLine {
-    if !row_on || !matches!(page, Some(page) if page == PAGE as usize) {
-        return HelpLine::Stock;
-    }
-    match cursor {
-        Some(cursor) if cursor == ROW as usize => HelpLine::Row,
-        Some(cursor) if cursor == NEXT_PAGE as usize => HelpLine::Entry(STOCK_NEXT_PAGE),
-        _ => HelpLine::Stock,
-    }
-}
-
-/// The new row is greyed and keeps its value in this scene phase, as page
-/// 1's rows 5 to 10 do.
-pub(crate) const fn greyed(phase: Option<usize>) -> bool {
-    matches!(phase, Some(phase) if phase == GREYED_PHASE as usize)
-}
-
 /// Read the speed file: its header, then `speed 1`, `speed 2` or `speed 4`.
 pub(crate) fn parse_file(text: &str) -> Result<Speed, String> {
+    parse_speed_file(text, FILE_HEADER)
+}
+
+pub(crate) fn parse_speed_file(text: &str, header: &str) -> Result<Speed, String> {
     if u64::try_from(text.len()).map_or(true, |length| length > MAX_FILE) {
         return Err(format!("a speed file holds at most {MAX_FILE} bytes"));
     }
     let mut lines = text.lines();
-    if lines.next() != Some(FILE_HEADER) {
-        return Err(format!("expected {FILE_HEADER:?} on line 1"));
+    if lines.next() != Some(header) {
+        return Err(format!("expected {header:?} on line 1"));
     }
     let speed = lines
         .next()
@@ -259,57 +183,6 @@ pub(crate) fn file_text(speed: Speed) -> String {
 /// change, and the screen does not get this far (RVA 0x809b3).
 pub(crate) const fn changed(speed: Speed, left_input: u8) -> Speed {
     speed.step(left_input != 2)
-}
-
-/// Where a page-1 cursor goes when the new row goes: one on Next Page
-/// follows it back to index 10. One on the row itself is then on Next Page,
-/// which takes the row's place.
-pub(crate) const fn without_row(cursor: u32) -> Option<u32> {
-    if cursor == NEXT_PAGE {
-        Some(STOCK_NEXT_PAGE)
-    } else {
-        None
-    }
-}
-
-/// Where a page-1 cursor goes when the new row comes: one on Next Page
-/// follows it down to index 11.
-pub(crate) const fn with_row(cursor: u32) -> Option<u32> {
-    if cursor == STOCK_NEXT_PAGE {
-        Some(NEXT_PAGE)
-    } else {
-        None
-    }
-}
-
-/// Move a page-1 cursor on Next Page, the live one or the one kept while the
-/// screen is closed, after the row has come (`on`) or gone. False when a
-/// move it needed did not verify.
-pub(crate) fn move_cursor(memory: &mut impl Memory, on: bool) -> bool {
-    let moved = |word: [u8; 4]| {
-        let cursor = u32::from_le_bytes(word);
-        if on {
-            with_row(cursor)
-        } else {
-            without_row(cursor)
-        }
-    };
-    let mut done = true;
-    let mut word = [0; 4];
-    if memory.read(KEPT_CURSOR, &mut word)
-        && let Some(cursor) = moved(word)
-    {
-        done &= memory.write(KEPT_CURSOR, &cursor.to_le_bytes());
-    }
-    let mut page = [0; 4];
-    if memory.read(SETTINGS_PAGE, &mut page)
-        && u32::from_le_bytes(page) == PAGE
-        && memory.read(CURSOR, &mut word)
-        && let Some(cursor) = moved(word)
-    {
-        done &= memory.write(CURSOR, &cursor.to_le_bytes());
-    }
-    done
 }
 
 /// One frame of the Geo chain at `factor` with `owed` calls carried: the
@@ -1006,12 +879,14 @@ pub(crate) fn popup_records(table: &[u8], update: u32) -> Vec<u32> {
 }
 
 /// One code edit, at an RVA of the admitted image.
+#[derive(Clone, Copy)]
 pub(crate) struct Site {
     pub(crate) rva: usize,
     pub(crate) edit: Edit,
 }
 
 /// What a site holds in stock and what it holds patched.
+#[derive(Clone, Copy)]
 pub(crate) enum Edit {
     /// The instruction's stock bytes and the same instruction with a new
     /// immediate.
@@ -1021,10 +896,6 @@ pub(crate) enum Edit {
     },
     /// A `call rel32` to `target`, pointed at a hook instead.
     Call { target: usize, hook: Hook },
-    /// A `ja rel32` to `target`, sent to `to` instead (both RVAs).
-    Branch { target: usize, to: usize },
-    /// A jump table entry: the loaded address of `target`, made `to`'s.
-    Entry { target: usize, to: usize },
     /// Whole instructions, `stock`, replaced by a `call rel32` to a hook
     /// that does their work, then `nop`s to the same length.
     Code { stock: &'static [u8], hook: Hook },
@@ -1070,112 +941,15 @@ pub(crate) enum Hook {
     /// A scene wait's countdown step (`dec dword ptr [esi+0x20]; mov ecx,
     /// 0`), by the stock frames a faster Geo sequence stood for ([`Waits`]).
     Wait,
+    /// Settings page 1 dispatch before the stock jump table.
+    SettingsDispatch,
+    /// The three calls of the battle walk stepper.
+    WalkStep,
+    /// Loading a fixed wait while a faster walk is in progress.
+    WalkWaitLoad,
+    /// The same native stepper in the enemy loop, which has no encounter gate.
+    WalkEnemyStep,
 }
-
-/// The new Settings row (`sub_80630`, `sub_7c6e0`).
-pub(crate) const ROW_SITES: [Site; 13] = [
-    // mov dword ptr [ebp-0x29c], 0xb: page 1's row count.
-    Site {
-        rva: 0x8_06ac,
-        edit: Edit::Bytes {
-            stock: &[0xc7, 0x85, 0x64, 0xfd, 0xff, 0xff, 0x0b, 0, 0, 0],
-            patched: &[0xc7, 0x85, 0x64, 0xfd, 0xff, 0xff, 0x0c, 0, 0, 0],
-        },
-    },
-    // push 0xb8: page 1's box height, rows * 16 + 8.
-    Site {
-        rva: 0x7_c927,
-        edit: Edit::Bytes {
-            stock: &[0x68, 0xb8, 0, 0, 0],
-            patched: &[0x68, 0xc8, 0, 0, 0],
-        },
-    },
-    // cmp ecx, 0xbc: page 1's mouse hover loop stops below the last row.
-    Site {
-        rva: 0x8_0783,
-        edit: Edit::Bytes {
-            stock: &[0x81, 0xf9, 0xbc, 0, 0, 0],
-            patched: &[0x81, 0xf9, 0xcc, 0, 0, 0],
-        },
-    },
-    // push 0xbc: the height of page 1's box a mouse click counts in.
-    Site {
-        rva: 0x8_096b,
-        edit: Edit::Bytes {
-            stock: &[0x68, 0xbc, 0, 0, 0],
-            patched: &[0x68, 0xcc, 0, 0, 0],
-        },
-    },
-    // cmp ecx, 0xa; ja 0x80c7e: an index past the jump table goes to the
-    // default case; with the row, only 11 does, and it goes to Next Page's.
-    Site {
-        rva: 0x8_0bf3,
-        edit: Edit::Branch {
-            target: 0x8_0c7e,
-            to: 0x8_0e30,
-        },
-    },
-    // The jump table's entry 10 (VA 0x481828, Next Page's case): the
-    // default case, which plays the change sound, where the row changes.
-    Site {
-        rva: 0x8_1828,
-        edit: Edit::Entry {
-            target: 0x8_0e30,
-            to: 0x8_0c7e,
-        },
-    },
-    // mov edx, 0xb3 and mov edx, 0xb1: Next Page's label y in each of its
-    // two draw blocks (scaled text, plain text), one row lower.
-    Site {
-        rva: 0x7_d30a,
-        edit: Edit::Bytes {
-            stock: &[0xba, 0xb3, 0, 0, 0],
-            patched: &[0xba, 0xc3, 0, 0, 0],
-        },
-    },
-    Site {
-        rva: 0x7_d331,
-        edit: Edit::Bytes {
-            stock: &[0xba, 0xb1, 0, 0, 0],
-            patched: &[0xba, 0xc1, 0, 0, 0],
-        },
-    },
-    Site {
-        rva: 0x7_d3cb,
-        edit: Edit::Bytes {
-            stock: &[0xba, 0xb3, 0, 0, 0],
-            patched: &[0xba, 0xc3, 0, 0, 0],
-        },
-    },
-    Site {
-        rva: 0x7_d3f5,
-        edit: Edit::Bytes {
-            stock: &[0xba, 0xb1, 0, 0, 0],
-            patched: &[0xba, 0xc1, 0, 0, 0],
-        },
-    },
-    Site {
-        rva: 0x8_09c2,
-        edit: Edit::Call {
-            target: DRAW,
-            hook: Hook::Draw,
-        },
-    },
-    Site {
-        rva: 0x7_e457,
-        edit: Edit::Call {
-            target: HELP_LINE,
-            hook: Hook::Help,
-        },
-    },
-    Site {
-        rva: 0x8_114b,
-        edit: Edit::Call {
-            target: SOUND,
-            hook: Hook::Change,
-        },
-    },
-];
 
 const fn call_site(rva: usize, target: usize, hook: Hook) -> Site {
     Site {
@@ -1263,18 +1037,6 @@ fn call(at: usize, to: usize) -> Vec<u8> {
     bytes
 }
 
-/// A `ja rel32` at `at` that reaches `to`.
-fn branch(at: usize, to: usize) -> Vec<u8> {
-    let mut bytes = vec![0x0f, 0x87];
-    bytes.extend(to.wrapping_sub(at.wrapping_add(6)).to_le_bytes()[..4].iter());
-    bytes
-}
-
-/// A 32-bit address word.
-fn word(address: usize) -> Vec<u8> {
-    address.to_le_bytes()[..4].to_vec()
-}
-
 impl Site {
     /// The stock and patched bytes, for an image at `base` whose hooks
     /// `hooks` names.
@@ -1284,10 +1046,6 @@ impl Site {
             Edit::Call { target, hook } => {
                 let at = base.wrapping_add(self.rva);
                 (call(at, base.wrapping_add(target)), call(at, hooks(hook)))
-            }
-            Edit::Branch { target, to } => (branch(self.rva, target), branch(self.rva, to)),
-            Edit::Entry { target, to } => {
-                (word(base.wrapping_add(target)), word(base.wrapping_add(to)))
             }
             Edit::Code { stock, hook } => {
                 let mut patched = call(base.wrapping_add(self.rva), hooks(hook));
@@ -1333,7 +1091,14 @@ pub(crate) fn switch(
             }
         })
         .collect();
-    for (rva, from, _) in &plan {
+    switch_bytes(memory, &plan)
+}
+
+pub(crate) fn switch_bytes(
+    memory: &mut impl Memory,
+    plan: &[(usize, Vec<u8>, Vec<u8>)],
+) -> Result<(), Switch> {
+    for (rva, from, _) in plan {
         let mut held = vec![0; from.len()];
         if !memory.read(*rva, &mut held) || held != *from {
             return Err(Switch::Unexpected(*rva));
@@ -1367,24 +1132,15 @@ fn put_back(memory: &mut impl Memory, rva: usize, from: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        BATTLE_PHASE, BONUS, CHAIN, CHAIN_STATE, COUNTDOWN, CURSOR, DRAW, ENEMY_STEP, Edit, FLINCH,
-        GAUGE_POINTS, Gauge, HELP, HELP_LINE, HelpLine, Hook, KEPT_CURSOR, LABEL, MAX_OWED,
-        NEXT_PAGE, POPUP_ALPHA, POPUP_SIZE, POPUP_TAG, POPUP_UPDATE, ROW, ROW_SITES, SCRIPT_LOCK,
-        SETTINGS_PAGE, SLOT_COUNT, SLOT_SIZE, SLOTS, SOUND, SPEED_SITES, Site, Speed, Switch,
-        Waits, ZOOM_WORDS, adjust_call, bonus_frame, callee, chain_frame, chain_skip,
-        chained_after_frame, changed, chime_factor, enabled, file_text, flinch_frames,
-        gauge_factor, gauge_start, geo_phase, greyed, help_line, in_sequence, move_cursor,
-        new_popups, on_row, parse_file, popup_corrected, popup_records, popup_scaled, row_y,
-        switch, wait_left, with_row, without_row, zoom_out,
-    };
-    use crate::modmenu::Memory;
+    use super::*;
+    use crate::settings::{CURSOR, DRAW, HELP_LINE, KEPT_CURSOR, PAGE_RVA, ROW_SITES, Rows, row_y};
+    use crate::walk;
     use std::cell::{Cell, RefCell};
 
     /// 24 bytes of `dis1_st.exe` (SHA-256 61328136…297d1) from 8 before each
     /// site, read with `xxd -s <RVA - 0xc00 - 8> -l 24 -p` (the .text
     /// section's file offset is its RVA - 0xc00).
-    const SPECIMEN: [(usize, &str); 42] = [
+    const SPECIMEN: [(usize, &str); 45] = [
         (0x4_64a0, "ba5800000083c9ffe8ab28030083c41cba800000006a0051"),
         (0x4_66db, "e4d35f0000000000e87026030083c41cba280000006a0151"),
         (0x4_64d3, "006a196822560000e848230300ba5a0000006a1e68225600"),
@@ -1407,8 +1163,7 @@ mod tests {
         (0xd_02dd, "031bc0400bc87414fe8b110100008a831101000084c00f8e"),
         (0xb_651f, "e55dc3a05b476600ff4e20b9000000000fb6c00f44c1a25b"),
         (0x8_06ac, "ffff0b000000750cc78564fdffff0b000000eb1a833dd826"),
-        (0x8_0bf3, "0dc072670083f90a0f8785000000ff248d00184800803d38"),
-        (0x8_1828, "dd0d4800010e4800300e4800a30e4800170f48008c0f4800"),
+        (0x8_0bf0, "02008b0dc072670083f90a0f8785000000ff248d00184800"),
         (0x7_d30a, "052882590083ec10bab3000000d9542404d91c24506838d5"),
         (0x7_d331, "e94a1000006a0050bab1000000e92b100000a1586f6e0081"),
         (0x7_d3cb, "052882590083ec10bab3000000d9542404d91c24516838d5"),
@@ -1427,6 +1182,10 @@ mod tests {
         (0x5_bdda, "00e978c8ffffddd8e8e197feff85c00f8469c8ffff803db2"),
         (0x4_561e, "515151b91a000000e86d8a0900668b3526db650083c40c8b"),
         (0x4_567b, "0066893526db6500e8108a090083c40c5f33c05e59c3cccc"),
+        (0x5_d60e, "8800ddd88bcfddd8e8ad9ffeff69f72c0400008944240881"),
+        (0x4_d2b4, "837ed000752c8bcfe807a3ffff85c00f845a01000066837e"),
+        (0x5_82e8, "8b0db0958800ddd8e8d3f2feff8944240ca1b095880069f0"),
+        (0xb_cfe7, "4c0100008b4c2408897120894110e9bd0000000fb6470199"),
     ];
     const HOOK_BASE: usize = 0x1000_0000;
     const BASE: usize = 0x40_0000;
@@ -1459,6 +1218,11 @@ mod tests {
             for (rva, window) in SPECIMEN {
                 for (offset, byte) in hex(window).into_iter().enumerate() {
                     bytes.push((rva - 8 + offset, byte));
+                }
+            }
+            for (rva, word) in [(PAGE_RVA, 1_u32), (CURSOR, 10), (KEPT_CURSOR, 10)] {
+                for (offset, byte) in word.to_le_bytes().into_iter().enumerate() {
+                    bytes.push((rva + offset, byte));
                 }
             }
             Self {
@@ -1512,10 +1276,18 @@ mod tests {
         image.bytes.clone()
     }
 
+    fn all_sites() -> impl Iterator<Item = &'static Site> {
+        ROW_SITES
+            .iter()
+            .chain(&SPEED_SITES)
+            .chain(&walk::SITES)
+            .chain(std::iter::once(&walk::WAIT_LOAD))
+    }
+
     #[test]
     fn every_site_holds_its_stock_bytes_in_the_specimen() {
         let mut image = Image::specimen();
-        for site in ROW_SITES.iter().chain(&SPEED_SITES) {
+        for site in all_sites() {
             let (stock, patched) = site.bytes(BASE, &hooks);
             let mut held = vec![0; stock.len()];
             assert!(image.read(site.rva, &mut held), "{:#x} is a site", site.rva);
@@ -1530,6 +1302,48 @@ mod tests {
                 assert_eq!(patched[0], 0xe8);
                 assert!(patched[5..].iter().all(|&byte| byte == 0x90));
             }
+        }
+    }
+
+    #[test]
+    fn failed_walk_removal_keeps_ownership_and_retries_without_touching_geo() {
+        let mut image = Image::specimen();
+        switch(&mut image, BASE, &SPEED_SITES, &hooks, true).unwrap();
+        let geo = snapshot(&image);
+        let mut sites = walk::SITES.to_vec();
+        sites.push(walk::WAIT_LOAD);
+        switch(&mut image, BASE, &sites, &hooks, true).unwrap();
+        let both = snapshot(&image);
+        assert_ne!(both, geo);
+        image.stored_then_fail_at = Some(sites[2].rva);
+        let failed = switch(&mut image, BASE, &sites, &hooks, false);
+        assert_eq!(failed, Err(Switch::Unwritten(sites[2].rva)));
+        assert_eq!(snapshot(&image), both);
+        let state = walk::State::Unread.after_switch(true, &Ok(()));
+        let state = state.after_switch(false, &failed);
+        assert_eq!(state, walk::State::Removing);
+        let retried = switch(&mut image, BASE, &sites, &hooks, false);
+        assert_eq!(state.after_switch(false, &retried), walk::State::Refused);
+        assert_eq!(snapshot(&image), geo);
+    }
+
+    #[test]
+    fn walk_terrain_is_unchanged_if_either_native_field_cannot_be_verified() {
+        let actor = 0x50_0000;
+        for offset in [0x164, 0x26c] {
+            let mut image = Image::specimen();
+            image.bytes.extend((0..4).map(|i| (actor + 0x164 + i, 0)));
+            image.bytes.push((actor + 0x26c, 3));
+            let before = snapshot(&image);
+            image.stored_then_fail_at = Some(actor + offset);
+            assert_eq!(
+                walk::set_terrain(&mut image, actor, 1.5_f32.to_bits(), 5),
+                Err(Switch::Unwritten(actor + offset))
+            );
+            assert_eq!(snapshot(&image), before);
+            walk::set_terrain(&mut image, actor, 1.5_f32.to_bits(), 5).unwrap();
+            assert_eq!(word(&mut image, actor + 0x164), 1.5_f32.to_bits());
+            assert_eq!(image.byte(actor + 0x26c), Some(&mut 5));
         }
     }
 
@@ -1554,16 +1368,15 @@ mod tests {
         assert_eq!(immediate(0x7_c927), (11 * 16 + 8, 12 * 16 + 8));
         assert_eq!(immediate(0x8_0783), (0xc + 11 * 16, 0xc + 12 * 16));
         assert_eq!(immediate(0x8_096b), (0xc + 11 * 16, 0xc + 12 * 16));
-        assert_eq!(ROW_SITES.len(), 13);
+        assert_eq!(ROW_SITES.len(), 12);
     }
 
     #[test]
     fn the_row_takes_next_pages_place_and_next_page_moves_down_one() {
         // The new row is index 10, drawn where Next Page was; Next Page is
         // index 11, one row lower.
-        assert_eq!((ROW, NEXT_PAGE), (10, 11));
-        assert_eq!(row_y(ROW), 0xb1);
-        assert_eq!(row_y(NEXT_PAGE), 0xc1);
+        assert_eq!(row_y(10), 0xb1);
+        assert_eq!(row_y(11), 0xc1);
         // Next Page's label, in both of its draw paths: y 0xb1 (the plain
         // text call) and 0xb3 (the scaled one) move down 16.
         for rva in [0x7_d331, 0x7_d3f5] {
@@ -1575,31 +1388,12 @@ mod tests {
     }
 
     #[test]
-    fn index_ten_changes_the_row_and_index_eleven_turns_the_page() {
-        // The jump table's entry 10 (Next Page's case, RVA 0x80e30) becomes
-        // the default (RVA 0x80c7e), where the row's change is made; the
-        // bound's `ja`, taken for index 11 only, goes to Next Page's case.
-        let Edit::Entry { target, to } = site(0x8_1828).edit else {
-            panic!("the jump table entry");
-        };
-        assert_eq!((target, to), (0x8_0e30, 0x8_0c7e));
-        let Edit::Branch { target, to } = site(0x8_0bf3).edit else {
-            panic!("the bound's branch");
-        };
-        assert_eq!((target, to), (0x8_0c7e, 0x8_0e30));
-        // The entry holds a loaded address: the image's base plus the RVA.
-        for base in [BASE, 0x0b4_0000] {
-            let (stock, patched) = site(0x8_1828).bytes(base, &hooks);
-            assert_eq!(stock, u32::try_from(base + 0x8_0e30).unwrap().to_le_bytes());
-            assert_eq!(
-                patched,
-                u32::try_from(base + 0x8_0c7e).unwrap().to_le_bytes()
-            );
-        }
-        // `ja rel32` from the end of its six bytes.
-        let (stock, patched) = site(0x8_0bf3).bytes(BASE, &hooks);
-        assert_eq!(stock, [0x0f, 0x87, 0x85, 0, 0, 0]);
-        assert_eq!(patched, [0x0f, 0x87, 0x37, 0x02, 0, 0]);
+    fn row_dispatch_replaces_the_bound_without_touching_the_table() {
+        let site = site(0x8_0bf0);
+        let (stock, patched) = site.bytes(BASE, &hooks);
+        assert_eq!(stock, [0x83, 0xf9, 10, 0x0f, 0x87, 0x85, 0, 0, 0]);
+        assert_eq!(patched[0], 0xe8);
+        assert_eq!(&patched[5..], &[0x90; 4]);
     }
 
     #[test]
@@ -1618,6 +1412,61 @@ mod tests {
             after.wrapping_add(operand(&patched)) & 0xffff_ffff,
             hooks(Hook::Chain)
         );
+    }
+
+    #[test]
+    fn settings_switch_guards_partial_transitions_and_can_restore_stock() {
+        let mut image = Image::specimen();
+        let stock = snapshot(&image);
+        let none = Rows::new(false, false);
+        let geo = Rows::new(true, false);
+        let both = Rows::new(true, true);
+        let patch = crate::settings::switch;
+        assert_eq!(patch(&mut image, BASE, &hooks, none, geo), Ok(()));
+        let one = snapshot(&image);
+        image.stored_then_fail_at = Some(ROW_SITES[2].rva);
+        assert_eq!(
+            patch(&mut image, BASE, &hooks, geo, both),
+            Err(Switch::Unwritten(ROW_SITES[2].rva))
+        );
+        assert_eq!(snapshot(&image), one);
+        assert_eq!(patch(&mut image, BASE, &hooks, geo, both), Ok(()));
+        assert_eq!(patch(&mut image, BASE, &hooks, both, none), Ok(()));
+        assert_eq!(snapshot(&image), stock);
+    }
+
+    #[test]
+    fn settings_cursor_faults_leave_the_whole_previous_layout_intact() {
+        let none = Rows::new(false, false);
+        let both = Rows::new(true, true);
+        let patch = crate::settings::switch;
+        for address in [PAGE_RVA, KEPT_CURSOR, CURSOR] {
+            let mut image = Image::specimen();
+            patch(&mut image, BASE, &hooks, none, both).unwrap();
+            image.bytes.retain(|(at, _)| *at != address);
+            let before = snapshot(&image);
+            let writes = image.writes;
+            assert_eq!(
+                patch(&mut image, BASE, &hooks, both, none),
+                Err(Switch::Unexpected(address))
+            );
+            assert_eq!(image.writes, writes);
+            assert_eq!(snapshot(&image), before);
+        }
+        for address in [KEPT_CURSOR, CURSOR] {
+            let mut image = Image::specimen();
+            let stock = snapshot(&image);
+            patch(&mut image, BASE, &hooks, none, both).unwrap();
+            let before = snapshot(&image);
+            image.stored_then_fail_at = Some(address);
+            assert_eq!(
+                patch(&mut image, BASE, &hooks, both, none),
+                Err(Switch::Unwritten(address))
+            );
+            assert_eq!(snapshot(&image), before);
+            patch(&mut image, BASE, &hooks, both, none).unwrap();
+            assert_eq!(snapshot(&image), stock);
+        }
     }
 
     #[test]
@@ -1733,11 +1582,7 @@ mod tests {
             (0x4_618f, 0x7_6090, Hook::Damage),
             (0x4_68c5, 0x7_6090, Hook::Damage),
         ];
-        let mut rvas: Vec<usize> = ROW_SITES
-            .iter()
-            .chain(&SPEED_SITES)
-            .map(|s| s.rva)
-            .collect();
+        let mut rvas: Vec<usize> = all_sites().map(|site| site.rva).collect();
         rvas.sort_unstable();
         let mut specimen: Vec<usize> = SPECIMEN.iter().map(|(rva, _)| *rva).collect();
         specimen.sort_unstable();
@@ -1766,6 +1611,7 @@ mod tests {
         assert_eq!(
             code,
             [
+                (0x8_0bf0, 9, Hook::SettingsDispatch),
                 (0x4_68df, 5, Hook::Flinch),
                 (0xd_02dd, 14, Hook::Fade),
                 (0xb_651f, 8, Hook::Wait),
@@ -1827,7 +1673,7 @@ mod tests {
         }
     }
 
-    fn word(memory: &mut Words, address: usize) -> u32 {
+    fn word(memory: &mut impl Memory, address: usize) -> u32 {
         let mut bytes = [0; 4];
         assert!(memory.read(address, &mut bytes));
         u32::from_le_bytes(bytes)
@@ -1835,44 +1681,16 @@ mod tests {
 
     #[test]
     fn the_settings_cursors_follow_next_page_at_their_own_addresses() {
-        let at = |page: u32, cursor: u32, kept: u32| Words {
-            words: vec![(SETTINGS_PAGE, page), (CURSOR, cursor), (KEPT_CURSOR, kept)],
-            refuse: false,
-        };
-        assert_eq!(
-            (SETTINGS_PAGE, CURSOR, KEPT_CURSOR),
-            (0x1b_26d8, 0x27_72c0, 0x26_4750)
-        );
-        let mut memory = at(1, 10, 10);
-        assert!(move_cursor(&mut memory, true));
-        assert_eq!(
-            (word(&mut memory, CURSOR), word(&mut memory, KEPT_CURSOR)),
-            (11, 11)
-        );
-        assert!(move_cursor(&mut memory, false));
-        assert_eq!(
-            (word(&mut memory, CURSOR), word(&mut memory, KEPT_CURSOR)),
-            (10, 10)
-        );
-        // Page 2's cursor is its own; the kept page-1 cursor still moves.
-        let mut memory = at(2, 11, 11);
-        assert!(move_cursor(&mut memory, false));
-        assert_eq!(
-            (word(&mut memory, CURSOR), word(&mut memory, KEPT_CURSOR)),
-            (11, 10)
-        );
-        // Other rows stay.
-        let mut memory = at(1, 3, 0);
-        assert!(move_cursor(&mut memory, true));
-        assert_eq!(
-            (word(&mut memory, CURSOR), word(&mut memory, KEPT_CURSOR)),
-            (3, 0)
-        );
-        // A move that does not verify is reported.
-        let mut memory = at(1, 11, 11);
-        memory.refuse = true;
-        assert!(!move_cursor(&mut memory, false));
-        assert!(move_cursor(&mut memory, true), "nothing to move");
+        let mut memory = Image::specimen();
+        let stock = Rows::new(false, false);
+        let both = Rows::new(true, true);
+        crate::settings::switch(&mut memory, BASE, &hooks, stock, both).unwrap();
+        assert_eq!(word(&mut memory, CURSOR), 12);
+        assert_eq!(word(&mut memory, KEPT_CURSOR), 12);
+        assert!(memory.write(PAGE_RVA, &2_u32.to_le_bytes()));
+        crate::settings::switch(&mut memory, BASE, &hooks, both, stock).unwrap();
+        assert_eq!(word(&mut memory, CURSOR), 12);
+        assert_eq!(word(&mut memory, KEPT_CURSOR), 10);
     }
 
     #[test]
@@ -2126,43 +1944,6 @@ mod tests {
             ("sample/geo-speed", true)
         ]));
         assert!(!applied(&[]));
-        assert!(on_row(true, Some(1), Some(10)));
-        assert!(!on_row(false, Some(1), Some(10)));
-        assert!(
-            !on_row(true, Some(2), Some(10)),
-            "page 2 has its own row 10"
-        );
-        assert!(!on_row(true, Some(1), Some(11)), "Next Page");
-        assert!(!on_row(true, None, Some(10)));
-        assert!(greyed(Some(0xa1)));
-        assert!(!greyed(Some(0x65)));
-        assert!(!greyed(None));
-    }
-
-    #[test]
-    fn a_cursor_on_next_page_follows_it_when_the_row_comes_and_goes() {
-        // Off: Next Page at 11 goes back to 10; the row's own index 10 is
-        // Next Page's stock index, so a cursor there lands on Next Page.
-        assert_eq!(without_row(11), Some(10));
-        assert_eq!(without_row(10), None);
-        assert_eq!(without_row(0), None);
-        // On: a cursor kept on Next Page (10) follows it to 11.
-        assert_eq!(with_row(10), Some(11));
-        assert_eq!(with_row(11), None);
-        assert_eq!(with_row(9), None);
-    }
-
-    #[test]
-    fn the_help_line_follows_the_moved_rows() {
-        assert_eq!(help_line(true, Some(1), Some(10)), HelpLine::Row);
-        // Index 11 reads past page 1's 11 help pointers; Next Page's is
-        // entry 10.
-        assert_eq!(help_line(true, Some(1), Some(11)), HelpLine::Entry(10));
-        assert_eq!(help_line(true, Some(1), Some(9)), HelpLine::Stock);
-        assert_eq!(help_line(true, Some(2), Some(11)), HelpLine::Stock);
-        assert_eq!(help_line(false, Some(1), Some(10)), HelpLine::Stock);
-        assert_eq!(help_line(false, Some(1), Some(11)), HelpLine::Stock);
-        assert_eq!(help_line(true, None, Some(11)), HelpLine::Stock);
     }
 
     /// The stock state machine of RVA 0x46090 as its countdown sees it: a
@@ -2589,6 +2370,7 @@ mod tests {
             (45.0, 20.0, 10.0),
         ] {
             let follow = [1, 2, 3, float_word(frames)];
+            assert_eq!(adjusted(Hook::Follow, &follow, 1, true), follow);
             for (factor, stock) in [(2u32, two), (4, four)] {
                 let quick = f32::from_bits(adjusted(Hook::Follow, &follow, factor, true)[3]);
                 let stock_left =

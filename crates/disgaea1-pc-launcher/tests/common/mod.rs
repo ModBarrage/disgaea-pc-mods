@@ -12,7 +12,18 @@ pub(crate) const GAME: &str = "C:\\Games\\Disgaea PC";
 pub(crate) const HOME: &str = "C:\\Users\\Player\\AppData\\Local\\Disgaea PC Mods";
 pub(crate) const PID: u32 = 4242;
 
-/// The released geo-speed manifest (python/disgaea1-mods/packs/geo-speed/mod.json).
+/// The released Walk Speed manifest.
+pub(crate) const WALK_MANIFEST: &[u8] = br#"{
+  "format": 1,
+  "id": "walk-speed",
+  "name": "Walk speed",
+  "version": "0.10.0",
+  "exe_sha256": "61328136fe2b947df7e69711d3eb337ea3a03ca888cf4875a96f5231a64297d1",
+  "achievements": "keep",
+  "options": [{"id":"walk-speed","label":"Walk speed","flag":3599}]
+}"#;
+
+/// The released Geo Speed manifest.
 pub(crate) const GEO_MANIFEST: &str = r#"{
   "format": 1,
   "id": "geo-speed",
@@ -105,9 +116,10 @@ impl Fake {
         fake
     }
 
-    /// Plus the geo-speed pack.
-    pub(crate) fn with_geo(mut self) -> Self {
+    /// Plus both shipped packs.
+    pub(crate) fn with_packs(mut self) -> Self {
         self.put("mods\\geo-speed\\mod.json", GEO_MANIFEST.as_bytes());
+        self.put("mods\\walk-speed\\mod.json", WALK_MANIFEST);
         self
     }
 
@@ -302,7 +314,7 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 /// README, "Two builds": line 2 is the release build's admission line).
 pub(crate) fn ready_log() -> String {
     format!(
-        "launch pid: {PID}\ngame build admitted; stock input\nmod menu ready: 1 options\nlab tables bound\n"
+        "launch pid: {PID}\ngame build admitted; stock input\nmod menu ready: 2 options\nlab tables bound\n"
     )
 }
 

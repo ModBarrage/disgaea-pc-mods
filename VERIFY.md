@@ -12,9 +12,9 @@ to build them from this source. The short version is in the
   dialogue and script tables out of `SUBDATA.DAT`;
 - lists the names of the running programs, to check that the game is not
   already running, and the folders in `mods`;
-- reads `mods\geo-speed\mod.json`, the Geo Speed option's description,
-  when it starts, before its window opens, with the Mod Menu box on or off:
-  if that file is missing, cannot be read or is not one this release can
+- reads `mods\geo-speed\mod.json` and `mods\walk-speed\mod.json` when
+  it starts, before its window opens, with the Mod Menu box on or off.
+  If either file is missing, cannot be read or is not one this release can
   use, it says so in a message, saves and starts nothing, and closes;
 - with the Mod Menu box on, when you press **Play**: checks that
   `XINPUT9_1_0.dll` is in the game folder and can be read (not what is in
@@ -48,25 +48,30 @@ XInput library at every start of the game, from the launcher or not:
 - checks that the running game is the build it was written for, from the
   game's code in memory; if not, it changes nothing and the game runs as
   stock;
-- before it uses the tables, and when Geo Speed is first switched on, reads
+- before it uses the tables, and when each speed mod is first switched on, reads
   `dis1_st.exe` and checks its SHA-256; if that differs, that part does not
   run;
-- changes the game's code in memory while it runs: the Mods list, the Geo
-  Speed row, the speed itself and the two calls to the game's sound decoder
+- changes the game's code in memory while it runs: the Mods list, the
+  enabled Settings rows, the selected speeds and the two calls to the game's sound decoder
   that the shortened sounds go through. Nothing on disk is patched. If a change
   to the game's code fails and cannot be undone, it closes the game rather
   than leave it half-changed;
+- groups native battle movement steps at 2x or 4x. Teleport runs the
+  approved path before drawing, yielding at native encounter checks.
+  The walk group is stock at 1x. The shared camera and scene-wait hooks
+  remain installed while either enabled speed is accelerated;
 - while Geo Speed is on, copies the six long sounds' data out of the game's
   sound banks into its own memory, checks each copy against the stock
   sound's SHA-256, and starts one worker thread (never more than one at a
   time) that makes the shortened versions from those copies with the
   game's own sound decoder and then ends;
 - reads the tables and the menu file the launcher names on the game's
-  command line, and `mods\geo-speed.txt`;
+  command line, and `mods\geo-speed.txt` and `mods\walk-speed.txt`;
 - writes `disgaea1-pc-input.log` (replaced at each launch),
   `mods\loader-options.txt` (when a row in the Mods list is switched) and
-  `mods\geo-speed.txt` (when the speed is changed) in the game folder, the
-  last two to a `.new` file first and renamed over the old one.
+  `mods\geo-speed.txt` or `mods\walk-speed.txt` (when its speed is
+  changed) in the game folder. The option and speed files are written
+  to a `.new` file first and renamed over the old one.
 
 The development builds of the mod used in testing add what automated test
 tools need. That code is not in this repository, none of it is built into the
@@ -77,11 +82,25 @@ import check below).
 
 Each check shows only what it says, nothing more.
 
+To check both options together on the measured Windows 11 build, use a
+disposable game copy. Open Advanced with Mod Menu on and enable both packs.
+Start the game, open Settings Page 1 and look for Geo Speed followed by
+Walk Speed and Next Page. Change each speed and restart to check its saved
+value. Disable either pack in Mods to check that only its Settings row
+disappears. Compare a single battle path at 1x, 2x and 4x from first motion
+to arrival. Choose the same starting tile and path so random enemy choices
+do not affect the comparison. Step right from 4x to Teleport on Walk Speed.
+Check that the unit skips the walk and arrives at the same tile facing
+the same way. A gap the unit could not cross at 1x must still block it.
+Compare an encounter route with 1x and check that the same tile interrupts
+movement. Restart with Teleport selected and confirm that Geo Speed still
+wraps from 4x to 1x.
+
 **The files are the released ones.** In PowerShell, in the folder you
 unpacked the zip to:
 
 ```powershell
-Get-FileHash disgaea-pc-mods.exe, XINPUT9_1_0.dll, mods\geo-speed\mod.json, disgaea-pc-mods-LICENSE.txt
+Get-FileHash disgaea-pc-mods.exe, XINPUT9_1_0.dll, mods\geo-speed\mod.json, mods\walk-speed\mod.json, disgaea-pc-mods-LICENSE.txt
 ```
 
 `Get-FileHash` uses SHA-256 unless told otherwise. Compare the hashes with the
@@ -192,7 +211,7 @@ SHA-256 and says why, and refuses a changed `SUBDATA.DAT`
 `SUBDATA_SHA256`; the tests in `crates/disgaea1-pc-launcher/tests/startup.rs`
 and `tests/play.rs` cover the refusals). The mod checks the running game's
 build before it changes anything, and checks `dis1_st.exe`'s SHA-256 before
-the tables and Geo Speed (`EXE_HASH` in
+the tables, Geo Speed and Walk Speed (`EXE_HASH` in
 `crates/disgaea1-pc-input-core/src/windows/lab.rs`); where a check fails, that part
 leaves the game stock. Compare your own game's file with
 `Get-FileHash dis1_st.exe` in the game folder.
@@ -265,6 +284,7 @@ The release zip holds:
 | `disgaea-pc-mods.exe` | `target\x86_64-pc-windows-msvc\release\disgaea-pc-mods.exe` |
 | `XINPUT9_1_0.dll` | `target\i686-pc-windows-msvc\release\disgaea1_pc_input.dll`, renamed |
 | `mods\geo-speed\mod.json` | `mods\geo-speed\mod.json` in this repository |
+| `mods\walk-speed\mod.json` | `mods\walk-speed\mod.json` in this repository |
 | `disgaea-pc-mods-LICENSE.txt` | `LICENSE` in this repository, renamed |
 
 The mod is a 32-bit DLL because the game is a 32-bit program; the launcher

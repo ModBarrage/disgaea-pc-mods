@@ -1,14 +1,16 @@
 # Disgaea PC Mods
 
-**Geo Speed** for the Steam release of Disgaea PC: Geo Panel chains, the
-Clear-All explosion and the Bonus Gauge fill play at **1x**, **2x** or
-**4x**.
+**Geo Speed** and **Walk Speed** for the Steam release of Disgaea PC.
+Set Geo Panel effects and battle movement independently to **1x**, **2x**
+or **4x**. Walk Speed also offers **Teleport** after **4x**. It skips the
+walk animation for moves the unit can already make. The same gaps still
+block movement, and encounters can interrupt the move.
 
 - **The same show, faster.** The flashes, camera moves, damage numbers and
   sounds of a Geo sequence all run at the speed you pick. Its long sounds
   are shortened to fit, each at its own pitch.
-- **Set inside the game.** The speed is a row in the game's Settings screen,
-  and a **Mods** list on the title screen switches the mod on and off.
+- **Set inside the game.** The **Mods** list on the title screen switches
+  each mod on and off. Enabled mods appear on page 1 of **Settings**.
 - **The game's files stay as they are.** Nothing on disk is patched, and
   achievements are left alone.
 
@@ -35,6 +37,9 @@ brings its own `XINPUT9_1_0.dll`.
 4. Copy `disgaea-pc-mods.exe`, `XINPUT9_1_0.dll` and the `mods` folder into
    the game folder.
 
+Upgrading from 0.10? Close the game and launcher, replace both programs
+and merge the new `mods` folder into the old one. Keep your settings files.
+
 There is no installer. Nothing asks for administrator rights or writes to
 the registry.
 
@@ -45,10 +50,14 @@ the registry.
 
    The first time, Windows may show **Windows protected your PC**, because
    the launcher is not signed: choose **More info**, then **Run anyway**.
-2. **Geo speed starts off.** On the title screen choose **Start**, then
-   **Mods**, and switch **Geo speed** to ON.
-3. Open the game's **Settings**. **Geo Speed** is on page 1, set to 2x; left
-   and right change it.
+2. **Both mods start off on a fresh install.** In the launcher, **Advanced** shows both
+   choices. In the game, choose **Start**, then **Mods**, to switch
+   **Geo speed** or **Walk speed** on and off.
+3. Open **Settings** from the title or Camp. The enabled speed rows sit
+   above **Next Page**, with Geo Speed first when both are on. Each
+   starts at 2x. Left steps down, right or confirm steps up, and the
+   values wrap. Step right from **4x** on **Walk Speed** for **Teleport**.
+   The game remembers each speed.
 
 To play the plain game, untick **Mod Menu** in the launcher before Play.
 
@@ -57,8 +66,9 @@ To play the plain game, untick **Mod Menu** in the launcher before Play.
 Close the game, then delete from the game folder:
 
 - `disgaea-pc-mods.exe`, `XINPUT9_1_0.dll` and `disgaea1-pc-input.log`;
-- in `mods`: the `geo-speed` folder, `loader.json`, `loader-options.txt` and
-  `geo-speed.txt`, then `mods` itself if it is empty.
+- in `mods`: the `geo-speed` and `walk-speed` folders, `loader.json`,
+  `loader-options.txt`, `geo-speed.txt` and `walk-speed.txt`. Remove
+  `mods` itself if it is empty.
 
 Then delete `%LOCALAPPDATA%\Disgaea PC Mods`. The game runs as it did before.
 
@@ -86,21 +96,30 @@ checks you can run yourself, and how to build the same files.
 
 ## Tested
 
-On Windows 11 with the Steam release. Automated playtests of the release zip
-cover install, the launcher, Play, the Mods list and removal; the launcher,
-Play and the Mods list were also played by hand. Geo Speed in battle was
-measured frame by frame at 1x, 2x and 4x with development builds that
-scripts can drive.
+On Windows 11 with an isolated copy of the Steam game. Before Teleport
+was added, the combined package was installed, scanned with Defender,
+launched with both options off and on, and removed with the stock files
+restored. Development builds exercised
+both Settings layouts, the four mod selections and fresh-launch persistence.
+On the same eight-tile battle path, Walk Speed took 119, 60 and 30 frames
+of movement at 1x, 2x and 4x and reached the same tile facing the same way.
+The playtests also covered slopes, jumps, flight, Hyperdrive, undo, Item
+World movement and the tutorial's scripted waits. The separate movement
+caller in mode 5 ran on a prepared board. Earlier Geo Speed tests measured
+the same chain and its sounds frame by frame at all three speeds.
 
-Not tried: the game's text in a language other than English, exclusive full
-screen, a standard (non-administrator) Windows account, display scaling
-above 100%, and a PC with Smart App Control switched on, which blocks
-unsigned programs Windows does not yet know.
+The tested battle refused Move while a unit was carrying another.
+Physical controllers, the original Steam installation, non-English game
+text, exclusive full screen, a standard Windows account, display scaling
+above 100% and Smart App Control remain untested for this combined ZIP.
+On a separate four-tile path in a development build, Teleport took one
+movement frame and matched the destination and facing at 4x. Encounter
+interruptions with Teleport were tested in a model only.
 
 ## Versions
 
-Launcher 0.10 (`disgaea-pc-mods.exe`), Mod Menu 0.10 (`XINPUT9_1_0.dll`) and
-Geo Speed 0.10 (`mods\geo-speed\mod.json`) ship together in one zip.
+Launcher 0.11.0 (`disgaea-pc-mods.exe`), Mod Menu 0.11.0 (`XINPUT9_1_0.dll`),
+Geo Speed 0.10.0 and Walk Speed 0.10.0 ship together in one zip.
 
 ## Licence
 

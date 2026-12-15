@@ -14,7 +14,9 @@
 mod geo;
 mod lab;
 mod menu;
+mod settings;
 mod sound;
+mod walk;
 
 use crate::admission::{
     CALL_SITES, CONTEXT_READ, ENTRY_POINT, RENDER_CONTEXT, SIZE_OF_IMAGE, TIME_DATE_STAMP,

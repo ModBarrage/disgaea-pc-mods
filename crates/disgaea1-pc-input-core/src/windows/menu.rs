@@ -24,6 +24,8 @@ use crate::modmenu::{
     self, Area, FIRST_ROW, Frame, Helpers, LEFT, List, Memory, Menu, Places, ROW_HEIGHT, Session,
     Sound, TOP, WIDTH,
 };
+use crate::settings::Rows;
+use crate::walk;
 use std::arch::asm;
 use std::io::Read as _;
 use std::sync::Mutex;
@@ -105,6 +107,13 @@ const SAVED: &str = "loader-options.txt";
 /// Frames whose put-back flags are logged; later ones are not.
 const RESTORES_LOGGED: usize = 16;
 
+#[derive(PartialEq, Eq)]
+enum SpeedState {
+    Ready,
+    Restoring,
+    Refused,
+}
+
 enum State {
     Unread,
     Refused,
@@ -113,6 +122,8 @@ enum State {
         session: Session,
         /// Frames that put flags back so far, up to `RESTORES_LOGGED`.
         restores: usize,
+        /// A shared patch group refused this process.
+        speed_state: SpeedState,
     },
 }
 
@@ -233,6 +244,7 @@ fn tick(base: usize, state: &mut State) {
                     session: Session::new(&menu),
                     menu,
                     restores: 0,
+                    speed_state: SpeedState::Ready,
                 }
             }
             Err(error) => {
@@ -245,6 +257,7 @@ fn tick(base: usize, state: &mut State) {
         menu,
         session,
         restores,
+        speed_state,
     } = state
     else {
         return;
@@ -252,14 +265,32 @@ fn tick(base: usize, state: &mut State) {
     let mut game = Game(base);
     let mut helpers = GameHelpers(base);
     let mut result = session.frame(&mut game, &mut helpers, &PLACES, menu);
-    // The Geo speed option's applied state, after this frame's flip.
-    let geo_speed = geo::enabled(
+    super::geo::finish_frame(base);
+    super::walk::finish_frame(base);
+    // The independent applied states, after this frame's flip.
+    let applied = || {
         menu.options
             .iter()
             .map(|option| option.key.as_str())
-            .zip(session.applied().iter().copied()),
-    );
-    super::geo::tick(base, geo_speed);
+            .zip(session.applied().iter().copied())
+    };
+    if *speed_state == SpeedState::Ready {
+        let geo = super::geo::tick(base, geo::enabled(applied()));
+        let walk = super::walk::tick(base, walk::enabled(applied()));
+        if !super::geo::sync_shared(base) || !super::settings::tick(base, Rows::new(geo, walk)) {
+            *speed_state = SpeedState::Restoring;
+        }
+    }
+    if *speed_state == SpeedState::Restoring {
+        super::settings::hold_stock();
+        super::geo::tick(base, false);
+        super::walk::tick(base, false);
+        let shared = super::geo::sync_shared(base);
+        let settings = super::settings::tick(base, Rows::new(false, false));
+        if shared && settings && !super::walk::removing() {
+            *speed_state = SpeedState::Refused;
+        }
+    }
     let drawn = |list: &List| draw(base, menu, list, session.applied());
     if result == Frame::Draw && !session.list().is_some_and(drawn) {
         log(format_args!("mod menu could not draw; closed"));
