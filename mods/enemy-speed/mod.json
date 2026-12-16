@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "id": "enemy-speed",
+  "name": "Enemy turn speed",
+  "version": "0.1.0",
+  "exe_sha256": "61328136fe2b947df7e69711d3eb337ea3a03ca888cf4875a96f5231a64297d1",
+  "achievements": "keep",
+  "options": [
+    {"id": "enemy-speed", "label": "Enemy turn speed", "flag": 3606}
+  ]
+}

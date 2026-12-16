@@ -1,18 +1,17 @@
 # Disgaea PC Mods
 
-**Geo Speed** and **Walk Speed** for the Steam release of Disgaea PC.
-Set Geo Panel effects and battle movement independently to **1x**, **2x**
-or **4x**. Walk Speed also offers **Teleport** after **4x**. It skips the
-walk animation for moves the unit can already make. The same gaps still
-block movement, and encounters can interrupt the move.
+Four optional battle mods for the Steam release of Disgaea PC.
 
-- **The same show, faster.** The flashes, camera moves, damage numbers and
-  sounds of a Geo sequence all run at the speed you pick. Its long sounds
-  are shortened to fit, each at its own pitch.
-- **Set inside the game.** The **Mods** list on the title screen switches
-  each mod on and off. Enabled mods appear on page 1 of **Settings**.
-- **The game's files stay as they are.** Nothing on disk is patched, and
-  achievements are left alone.
+| Mod | What it does |
+| --- | --- |
+| **Skip This Skill** | Press Confirm when **Skip** appears to finish just the current attack or skill. The screen fades through black. The next animation plays normally. |
+| **Enemy Turn Speed** | Choose **1x**, **2x** or **4x** for the whole enemy turn, including counterattacks. Normal timing returns when you get control back. |
+| **Walk Speed** | Choose **1x**, **2x**, **4x** or **Teleport** for battle movement. Teleport follows a legal route and keeps movement limits and encounter checks. |
+| **Geo Speed** | Choose **1x**, **2x** or **4x** for Geo Panel effects. Long sounds are shortened to fit at their original pitch. |
+
+During an enemy turn, the faster applicable speed wins. For example, 2x
+enemy turns with 4x walking give 4x movement. Teleport remains instant.
+The mods leave the original game files and Steam achievements alone.
 
 ## What you need
 
@@ -37,7 +36,7 @@ brings its own `XINPUT9_1_0.dll`.
 4. Copy `disgaea-pc-mods.exe`, `XINPUT9_1_0.dll` and the `mods` folder into
    the game folder.
 
-Upgrading from 0.10? Close the game and launcher, replace both programs
+Upgrading from 0.10 or 0.11? Close the game and launcher, replace both programs
 and merge the new `mods` folder into the old one. Keep your settings files.
 
 There is no installer. Nothing asks for administrator rights or writes to
@@ -50,14 +49,18 @@ the registry.
 
    The first time, Windows may show **Windows protected your PC**, because
    the launcher is not signed: choose **More info**, then **Run anyway**.
-2. **Both mods start off on a fresh install.** In the launcher, **Advanced** shows both
-   choices. In the game, choose **Start**, then **Mods**, to switch
-   **Geo speed** or **Walk speed** on and off.
+2. **All four mods start off on a fresh install.** Turn on the ones you
+   want in **Advanced** in the launcher or **Start → Mods** in the game.
 3. Open **Settings** from the title or Camp. The enabled speed rows sit
-   above **Next Page**, with Geo Speed first when both are on. Each
+   above **Next Page**. Each
    starts at 2x. Left steps down, right or confirm steps up, and the
    values wrap. Step right from **4x** on **Walk Speed** for **Teleport**.
    The game remembers each speed.
+4. For **Skip This Skill**, leave battle effects on. Release Confirm after
+   starting an action, then tap **K**, **Enter** or the controller button
+   you use to advance dialogue when **Skip** appears. Holding the button
+   through the next action will let that animation play. Skip has no
+   speed setting.
 
 To play the plain game, untick **Mod Menu** in the launcher before Play.
 
@@ -66,8 +69,9 @@ To play the plain game, untick **Mod Menu** in the launcher before Play.
 Close the game, then delete from the game folder:
 
 - `disgaea-pc-mods.exe`, `XINPUT9_1_0.dll` and `disgaea1-pc-input.log`;
-- in `mods`: the `geo-speed` and `walk-speed` folders, `loader.json`,
-  `loader-options.txt`, `geo-speed.txt` and `walk-speed.txt`. Remove
+- in `mods`, the `geo-speed`, `walk-speed`, `skip-skill` and `enemy-speed`
+  folders, `loader.json`, `loader-options.txt`, `geo-speed.txt`,
+  `walk-speed.txt` and `enemy-speed.txt`. Remove
   `mods` itself if it is empty.
 
 Then delete `%LOCALAPPDATA%\Disgaea PC Mods`. The game runs as it did before.
@@ -96,7 +100,16 @@ checks you can run yourself, and how to build the same files.
 
 ## Tested
 
-On Windows 11 with an isolated copy of the Steam game. Before Teleport
+On an isolated Windows 11 copy, a development build ran Blazing Knuckle
+in 7.36 seconds and finished it in 2.56 seconds with Skip. Both runs
+spent 15 SP and awarded 9 EXP. With Walk Speed and Geo Speed at 1x,
+one enemy turn took 11.34, 5.35 and 2.82 seconds at 1x, 2x and 4x.
+Times vary with the action, when you press Skip and your PC.
+
+In testing, some recordings had brief audio gaps under heavy CPU load,
+including with all four mods off. The source of those gaps is unknown.
+
+Before Teleport
 was added, the combined package was installed, scanned with Defender,
 launched with both options off and on, and removed with the stock files
 restored. Development builds exercised
@@ -118,8 +131,8 @@ interruptions with Teleport were tested in a model only.
 
 ## Versions
 
-Launcher 0.11.0 (`disgaea-pc-mods.exe`), Mod Menu 0.11.0 (`XINPUT9_1_0.dll`),
-Geo Speed 0.10.0 and Walk Speed 0.10.0 ship together in one zip.
+Launcher and Mod Menu 0.12.0 ship with Geo Speed and Walk Speed 0.10.0,
+Skip This Skill 0.1.0 and Enemy Turn Speed 0.1.0.
 
 ## Licence
 

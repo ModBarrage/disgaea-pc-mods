@@ -15,7 +15,9 @@ to build them from this source. The short version is in the
 - reads `mods\geo-speed\mod.json` and `mods\walk-speed\mod.json` when
   it starts, before its window opens, with the Mod Menu box on or off.
   If either file is missing, cannot be read or is not one this release can
-  use, it says so in a message, saves and starts nothing, and closes;
+  use, it says so in a message, saves and starts nothing, and closes.
+  It also reads `mods\skip-skill\mod.json` and `mods\enemy-speed\mod.json`.
+  These two folders are optional. If present, each needs a valid manifest.
 - with the Mod Menu box on, when you press **Play**: checks that
   `XINPUT9_1_0.dll` is in the game folder and can be read (not what is in
   it), and stops with a message naming the file if it is not;
@@ -59,17 +61,21 @@ XInput library at every start of the game, from the launcher or not:
 - groups native battle movement steps at 2x or 4x. Teleport runs the
   approved path before drawing, yielding at native encounter checks.
   The walk group is stock at 1x. The shared camera and scene-wait hooks
-  remain installed while either enabled speed is accelerated;
+  remain installed while Walk Speed or Geo Speed is accelerated.
+- runs extra game updates during accelerated enemy turns, including
+  counterattacks. Skip fades the current action through black and
+  temporarily mutes its effects during fast resolution.
 - while Geo Speed is on, copies the six long sounds' data out of the game's
   sound banks into its own memory, checks each copy against the stock
   sound's SHA-256, and starts one worker thread (never more than one at a
   time) that makes the shortened versions from those copies with the
   game's own sound decoder and then ends;
 - reads the tables and the menu file the launcher names on the game's
-  command line, and `mods\geo-speed.txt` and `mods\walk-speed.txt`;
+  command line, plus `mods\geo-speed.txt`, `mods\walk-speed.txt` and
+  `mods\enemy-speed.txt` for the respective speeds.
 - writes `disgaea1-pc-input.log` (replaced at each launch),
   `mods\loader-options.txt` (when a row in the Mods list is switched) and
-  `mods\geo-speed.txt` or `mods\walk-speed.txt` (when its speed is
+  `mods\geo-speed.txt`, `mods\walk-speed.txt` or `mods\enemy-speed.txt` (when its speed is
   changed) in the game folder. The option and speed files are written
   to a `.new` file first and renamed over the old one.
 
@@ -82,11 +88,11 @@ import check below).
 
 Each check shows only what it says, nothing more.
 
-To check both options together on the measured Windows 11 build, use a
-disposable game copy. Open Advanced with Mod Menu on and enable both packs.
-Start the game, open Settings Page 1 and look for Geo Speed followed by
-Walk Speed and Next Page. Change each speed and restart to check its saved
-value. Disable either pack in Mods to check that only its Settings row
+To check the four options together on Windows 11, use a disposable game
+copy. Open Advanced with Mod Menu on and enable all four packs.
+Open Settings Page 1 and look for Geo Speed, Walk Speed, Enemy Turn Speed
+and Next Page. Change each speed and restart to check its saved
+value. Disable one speed mod in Mods to check that only its Settings row
 disappears. Compare a single battle path at 1x, 2x and 4x from first motion
 to arrival. Choose the same starting tile and path so random enemy choices
 do not affect the comparison. Step right from 4x to Teleport on Walk Speed.
@@ -96,11 +102,17 @@ Compare an encounter route with 1x and check that the same tile interrupts
 movement. Restart with Teleport selected and confirm that Geo Speed still
 wraps from 4x to 1x.
 
+With battle effects on, queue two attacks. Tap Confirm at the first
+Skip prompt and check the fade, damage, sound and return to normal
+animation on the second attack. Compare an enemy turn at 1x, 2x and 4x
+with the other speeds at 1x. Include a counterattack and check that
+the first input after the turn responds at normal speed.
+
 **The files are the released ones.** In PowerShell, in the folder you
 unpacked the zip to:
 
 ```powershell
-Get-FileHash disgaea-pc-mods.exe, XINPUT9_1_0.dll, mods\geo-speed\mod.json, mods\walk-speed\mod.json, disgaea-pc-mods-LICENSE.txt
+Get-FileHash disgaea-pc-mods.exe, XINPUT9_1_0.dll, mods\geo-speed\mod.json, mods\walk-speed\mod.json, mods\skip-skill\mod.json, mods\enemy-speed\mod.json, disgaea-pc-mods-LICENSE.txt
 ```
 
 `Get-FileHash` uses SHA-256 unless told otherwise. Compare the hashes with the
@@ -285,6 +297,8 @@ The release zip holds:
 | `XINPUT9_1_0.dll` | `target\i686-pc-windows-msvc\release\disgaea1_pc_input.dll`, renamed |
 | `mods\geo-speed\mod.json` | `mods\geo-speed\mod.json` in this repository |
 | `mods\walk-speed\mod.json` | `mods\walk-speed\mod.json` in this repository |
+| `mods\skip-skill\mod.json` | `mods\skip-skill\mod.json` in this repository |
+| `mods\enemy-speed\mod.json` | `mods\enemy-speed\mod.json` in this repository |
 | `disgaea-pc-mods-LICENSE.txt` | `LICENSE` in this repository, renamed |
 
 The mod is a 32-bit DLL because the game is a 32-bit program; the launcher

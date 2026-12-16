@@ -5,7 +5,7 @@ use json::Value;
 use std::collections::BTreeMap;
 
 pub(crate) const OPTIONS_HEADER: &str = "disgaea1-mod-options 1";
-const PACKS: [&str; 2] = ["geo-speed", "walk-speed"];
+const PACKS: [&str; 4] = ["geo-speed", "walk-speed", "skip-skill", "enemy-speed"];
 /// The scenario flags the menu script and the list use (menu.py `LOADER_FLAGS`).
 pub(crate) const LOADER_FLAGS: std::ops::RangeInclusive<u64> = 3600..=3601;
 
@@ -31,22 +31,29 @@ pub fn startup(host: &mut impl Host, game: &str, home: &str) -> Result<Setup, Fa
         None => BTreeMap::new(),
         Some(bytes) => read_options(&bytes).map_err(Fatal::Options)?,
     };
+    let mut installed = host
+        .folders(&mods)
+        .map_err(|e| io_error("list", &mods, &e))?;
+    installed.sort();
     let mut options = Vec::new();
     for pack in PACKS {
-        let bytes = host
+        let Some(bytes) = host
             .read(&join(&join(&mods, pack), "mod.json"))
             .map_err(|e| Fatal::Manifest(pack, format!("could not be read: {e}")))?
-            .ok_or(Fatal::NoPack(pack))?;
+        else {
+            if matches!(pack, "skip-skill" | "enemy-speed")
+                && !installed.iter().any(|id| id == pack)
+            {
+                continue;
+            }
+            return Err(Fatal::NoPack(pack));
+        };
         options.extend(manifest(pack, &bytes, &saved).map_err(|e| Fatal::Manifest(pack, e))?);
     }
     let flags: std::collections::BTreeSet<_> = options.iter().map(|option| option.flag).collect();
     if flags.len() != options.len() || options.len() > 4 {
         return Err(Fatal::PackOptions);
     }
-    let mut installed = host
-        .folders(&mods)
-        .map_err(|e| io_error("list", &mods, &e))?;
-    installed.sort();
     let unsupported = installed
         .iter()
         .filter(|name| !PACKS.contains(&name.as_str()))

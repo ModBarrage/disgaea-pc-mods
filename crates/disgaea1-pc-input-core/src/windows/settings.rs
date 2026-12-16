@@ -44,7 +44,7 @@ static NEXT_INDEX: AtomicUsize = AtomicUsize::new(settings::STOCK_NEXT);
 static NEXT_CASE: AtomicUsize = AtomicUsize::new(0);
 static VALUE_CASE: AtomicUsize = AtomicUsize::new(0);
 
-/// The two feature modules decide which options are admitted. Change the
+/// The feature modules decide which options are admitted. Change the
 /// layout only after the game update has returned, before publishing its rows.
 pub(super) fn tick(base: usize, after: Rows) -> bool {
     if let Ok(mut enter) = ENTER.lock() {
@@ -121,6 +121,8 @@ fn style(row: Row) -> (&'static [u8], &'static [u8], &'static [u8]) {
     match row {
         Row::Geo => (geo::LABEL, geo::HELP, super::geo::speed().label()),
         Row::Walk => (WALK_LABEL, WALK_HELP, super::walk::speed().label()),
+        // Speed up the entire enemy turn, including counterattacks.
+        Row::Enemy => (b"\x82\x64\x82\x8e\x82\x85\x82\x8d\x82\x99\x81\x40\x82\x73\x82\x95\x82\x92\x82\x8e\x81\x40\x82\x72\x82\x90\x82\x85\x82\x85\x82\x84\0", b"\x82\x72\x82\x90\x82\x85\x82\x85\x82\x84\x81\x40\x82\x95\x82\x90\x81\x40\x82\x94\x82\x88\x82\x85\x81\x40\x82\x85\x82\x8e\x82\x94\x82\x89\x82\x92\x82\x85\x81\x40\x82\x85\x82\x8e\x82\x85\x82\x8d\x82\x99\x81\x40\x82\x94\x82\x95\x82\x92\x82\x8e\x81\x43\x81\x40\x82\x89\x82\x8e\x82\x83\x82\x8c\x82\x95\x82\x84\x82\x89\x82\x8e\x82\x87\x81\x40\x82\x83\x82\x8f\x82\x95\x82\x8e\x82\x94\x82\x85\x82\x92\x82\x81\x82\x94\x82\x94\x82\x81\x82\x83\x82\x8b\x82\x93\x81\x44\0", super::battle::speed().label()),
     }
 }
 
@@ -229,6 +231,7 @@ extern "fastcall" fn change(sound: usize, volume: usize) {
         match row {
             Row::Geo => super::geo::step_setting(left),
             Row::Walk => super::walk::step_setting(left),
+            Row::Enemy => super::battle::step_setting(left),
         }
     }
     // SAFETY: same registers and the two used stack words as the stock call,
@@ -270,15 +273,15 @@ mod tests {
 
     #[test]
     fn the_settings_dispatch_stub_keeps_stock_flags_and_reaches_each_native_case() {
-        NEXT_INDEX.store(12, Ordering::Relaxed);
+        NEXT_INDEX.store(13, Ordering::Relaxed);
         NEXT_CASE.store((next as *const ()).addr(), Ordering::Relaxed);
         VALUE_CASE.store((value as *const ()).addr(), Ordering::Relaxed);
         // SAFETY: the probe passes ECX to the stub, and both installed
         // case targets return through the original probe caller's stack.
-        let observed = unsafe { [probe(9), probe(10), probe(11), probe(12)] };
+        let observed = unsafe { [probe(9), probe(10), probe(11), probe(12), probe(13)] };
         NEXT_INDEX.store(settings::STOCK_NEXT, Ordering::Relaxed);
         NEXT_CASE.store(0, Ordering::Relaxed);
         VALUE_CASE.store(0, Ordering::Relaxed);
-        assert_eq!(observed, [1, 3, 3, 2]);
+        assert_eq!(observed, [1, 3, 3, 3, 2]);
     }
 }

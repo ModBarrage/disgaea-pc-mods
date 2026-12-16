@@ -11,6 +11,7 @@
 //! nothing, so the game's input, focus and background behaviour stay stock.
 //! Until a base is published every detour forwards the stock call.
 
+mod battle;
 mod geo;
 mod lab;
 mod menu;

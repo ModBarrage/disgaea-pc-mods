@@ -36,9 +36,9 @@ const FLAG: &str = "--disgaea1-mods-menu";
 const CALL: usize = 0x3_ccd7;
 const UPDATE: usize = 0x8_c480;
 /// `box(ecx x, edx y; layer, width, height, -1)`.
-const BOX: usize = 0xf_6a40;
+pub(super) const BOX: usize = 0xf_6a40;
 /// `row(ecx x, edx y; width, layer, colour, label, value, f32 scale)`.
-const ROW: usize = 0xd_d2c0;
+pub(super) const ROW: usize = 0xd_d2c0;
 /// `cursor(ecx sprite, edx tint; f32 x, f32 y, layer, 16, 16, source rectangle)`.
 const CURSOR: usize = 0x10_e9e0;
 /// `sound(ecx id, edx volume; 0, unread, 0)`, the volume from the word the
@@ -47,11 +47,11 @@ const CURSOR: usize = 0x10_e9e0;
 /// [`Sound::id`].
 const SOUND: usize = 0xd_e090;
 const SOUND_VOLUME: usize = 0x27_7274;
-const BOX_LAYER: usize = 0xbef8;
-const TEXT_LAYER: usize = 0xc7a7;
+pub(super) const BOX_LAYER: usize = 0xbef8;
+pub(super) const TEXT_LAYER: usize = 0xc7a7;
 const CURSOR_LAYER: usize = 0xc7a9;
 /// The normal text colour and the cursor's white tint.
-const TEXT_COLOUR: usize = 0x1a_d538;
+pub(super) const TEXT_COLOUR: usize = 0x1a_d538;
 const CURSOR_TINT: usize = 0x1a_d534;
 /// The two cursor sprites and their source rectangles; the settings byte at
 /// +0x22 picks the second, as the Settings screen does (RVA 0x7e38e).
@@ -124,6 +124,7 @@ enum State {
         restores: usize,
         /// A shared patch group refused this process.
         speed_state: SpeedState,
+        battle: super::battle::Battle,
     },
 }
 
@@ -245,6 +246,7 @@ fn tick(base: usize, state: &mut State) {
                     menu,
                     restores: 0,
                     speed_state: SpeedState::Ready,
+                    battle: super::battle::Battle::default(),
                 }
             }
             Err(error) => {
@@ -258,6 +260,7 @@ fn tick(base: usize, state: &mut State) {
         session,
         restores,
         speed_state,
+        battle,
     } = state
     else {
         return;
@@ -274,10 +277,18 @@ fn tick(base: usize, state: &mut State) {
             .map(|option| option.key.as_str())
             .zip(session.applied().iter().copied())
     };
+    let enemy = battle.tick(
+        base,
+        applied().any(|entry| entry == ("skip-skill/skip-skill", true)),
+        *speed_state == SpeedState::Ready
+            && applied().any(|entry| entry == ("enemy-speed/enemy-speed", true)),
+    );
     if *speed_state == SpeedState::Ready {
         let geo = super::geo::tick(base, geo::enabled(applied()));
         let walk = super::walk::tick(base, walk::enabled(applied()));
-        if !super::geo::sync_shared(base) || !super::settings::tick(base, Rows::new(geo, walk)) {
+        if !super::geo::sync_shared(base)
+            || !super::settings::tick(base, Rows::new(geo, walk).with_enemy(enemy))
+        {
             *speed_state = SpeedState::Restoring;
         }
     }

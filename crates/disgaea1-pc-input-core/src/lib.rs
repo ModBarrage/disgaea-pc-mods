@@ -1,9 +1,11 @@
 //! The logic of the proxy `XINPUT9_1_0.dll` for the 32-bit Steam build of
 //! Disgaea 1 PC: build admission, the log, the four `XInput` forwarders, the
-//! mod list, the lab tables and Geo speed. The DLL itself, its entry point
+//! mod list, the lab tables and battle presentation. The DLL itself, its entry point
 //! and its exports, is `disgaea1-pc-input`, which calls into `windows`.
 
 pub mod admission;
+#[cfg(any(test, all(target_os = "windows", target_arch = "x86")))]
+mod battle;
 #[cfg(any(test, all(target_os = "windows", target_arch = "x86")))]
 mod geo;
 #[cfg(any(test, all(target_os = "windows", target_arch = "x86")))]

@@ -231,7 +231,7 @@ fn start() -> Result<Speed, String> {
     }
 }
 
-fn folder() -> std::io::Result<std::path::PathBuf> {
+pub(super) fn folder() -> std::io::Result<std::path::PathBuf> {
     let exe = std::env::current_exe()?;
     Ok(exe
         .parent()
@@ -362,6 +362,15 @@ fn log(message: std::fmt::Arguments<'_>) {
     if let Some(runtime) = runtime() {
         runtime.log(message);
     }
+}
+
+pub(super) fn enemy_pacing() -> (u32, bool) {
+    let factor = if FAST.load(Ordering::Acquire) {
+        speed().factor()
+    } else {
+        1
+    };
+    (factor, CHAINED.load(Ordering::Acquire))
 }
 
 pub(super) fn speed() -> Speed {

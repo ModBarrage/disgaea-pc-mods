@@ -5,6 +5,74 @@ use common::{Fake, GAME, GEO_MANIFEST, HOME, WALK_MANIFEST};
 use disgaea1_pc_launcher::{Fatal, join, startup};
 
 #[test]
+fn battle_options_follow_walk_and_retain_independent_values() {
+    use disgaea1_pc_launcher::{Control, Event, Outcome, Window, play};
+    let mut fake = Fake::game().with_packs();
+    for (pack, label, flag) in [
+        ("skip-skill", "Skip this skill", "3605"),
+        ("enemy-speed", "Enemy turn speed", "3606"),
+    ] {
+        let manifest = std::str::from_utf8(WALK_MANIFEST)
+            .unwrap()
+            .replace("walk-speed", pack)
+            .replace("Walk speed", label)
+            .replace("3599", flag);
+        fake.put(&format!("mods\\{pack}\\mod.json"), manifest.as_bytes());
+    }
+    fake.put(
+        "mods\\loader-options.txt",
+        b"disgaea1-mod-options 1\nskip-skill/skip-skill on\nenemy-speed/enemy-speed off\n",
+    );
+    let setup = starting(&mut fake).unwrap();
+    assert_eq!(setup.unsupported, Vec::<String>::new());
+    let mut window = Window::new(&setup);
+    window.event(Event::Press(Control::Advanced));
+    assert_eq!(
+        window.labels(),
+        [
+            "Geo speed",
+            "Walk speed",
+            "Skip this skill",
+            "Enemy turn speed"
+        ]
+    );
+    assert_eq!(window.pending(), [false, false, true, false]);
+    for skip in [true, false] {
+        let mut host = Fake::game().with_packs();
+        for pack in ["skip-skill", "enemy-speed"] {
+            let path = format!("mods\\{pack}\\mod.json");
+            host.put(&path, &fake.files[&join(GAME, &path)]);
+        }
+        host.answers = vec![(1_000, common::ready_log())];
+        let setup = host.setup();
+        let mut window = Window::new(&setup);
+        window.event(Event::Press(Control::Advanced));
+        if skip {
+            window.event(Event::Toggle(Control::Option(2)));
+        }
+        window.event(Event::Toggle(Control::Option(3)));
+        window.event(Event::Press(Control::Back));
+        let Some(Outcome::Play(choice)) = window.event(Event::Press(Control::Play)) else {
+            panic!("Advanced must reach Play");
+        };
+        play(&mut host, &setup, &choice).unwrap();
+        assert_eq!(
+            Window::new(&host.setup()).pending(),
+            [false, false, skip, true]
+        );
+    }
+}
+
+#[test]
+fn an_optional_folder_requires_its_manifest() {
+    for pack in ["skip-skill", "enemy-speed"] {
+        let mut fake = Fake::game().with_packs();
+        fake.put(&format!("mods\\{pack}\\readme.txt"), b"");
+        assert_eq!(starting(&mut fake).unwrap_err(), Fatal::NoPack(pack));
+    }
+}
+
+#[test]
 fn advanced_shows_both_shipped_packs_in_release_order() {
     use disgaea1_pc_launcher::{Control, Event, Window};
 

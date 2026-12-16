@@ -18,6 +18,7 @@ pub(crate) const VALUE_CASE: usize = 0x8_0c7e;
 pub(crate) enum Row {
     Geo,
     Walk,
+    Enemy,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,6 +31,10 @@ impl Rows {
 
     pub(crate) const fn from_bits(bits: u8) -> Self {
         Self(bits)
+    }
+
+    pub(crate) const fn with_enemy(self, enemy: bool) -> Self {
+        Self(self.0 | ((enemy as u8) << 2))
     }
 
     pub(crate) const fn bits(self) -> u8 {
@@ -45,7 +50,7 @@ impl Rows {
     }
 
     pub(crate) fn entries(self) -> impl Iterator<Item = Row> {
-        [(1, Row::Geo), (2, Row::Walk)]
+        [(1, Row::Geo), (2, Row::Walk), (4, Row::Enemy)]
             .into_iter()
             .filter_map(move |(bit, row)| (self.0 & bit != 0).then_some(row))
     }
@@ -111,9 +116,12 @@ fn site_bytes(site: &Site, base: usize, hooks: &impl Fn(Hook) -> usize, rows: Ro
     if count == 0 {
         return stock;
     }
-    if matches!(site.edit, Edit::Bytes { .. }) && count == 2 {
+    if matches!(site.edit, Edit::Bytes { .. }) && count > 1 {
         for (before, after) in stock.into_iter().zip(&mut patched) {
-            *after += *after - before;
+            let delta = *after - before;
+            for _ in 1..count {
+                *after += delta;
+            }
         }
     }
     patched
@@ -287,8 +295,13 @@ mod tests {
     }
 
     #[test]
-    fn settings_page_has_room_for_two_mod_rows() {
+    fn settings_page_has_room_for_three_mod_rows() {
         let both = Rows::new(true, true);
+        let all = both.with_enemy(true);
+        assert_eq!(all.at(12), Some(Row::Enemy));
+        assert_eq!(row_y(all.next()), 225);
+        assert_eq!(site_bytes(&ROW_SITES[0], 0x40_0000, &|_| 0, all)[6], 14);
+        assert_eq!(site_bytes(&ROW_SITES[1], 0x40_0000, &|_| 0, all)[1], 232);
         let patched = site_bytes(&ROW_SITES[0], 0x40_0000, &|_| 0, both);
         assert_eq!(&patched[6..], &[13, 0, 0, 0]);
         assert_eq!(site_bytes(&ROW_SITES[1], 0x40_0000, &|_| 0, both)[1], 216);
@@ -308,17 +321,30 @@ mod tests {
         let geo = Rows::new(true, false);
         let walk = Rows::new(false, true);
         let both = Rows::new(true, true);
-        for (rows, expected) in [
+        let layouts = [
             (stock, &[][..]),
             (geo, &[Row::Geo][..]),
             (walk, &[Row::Walk][..]),
             (both, &[Row::Geo, Row::Walk][..]),
-        ] {
+            (stock.with_enemy(true), &[Row::Enemy][..]),
+            (geo.with_enemy(true), &[Row::Geo, Row::Enemy][..]),
+            (walk.with_enemy(true), &[Row::Walk, Row::Enemy][..]),
+            (
+                both.with_enemy(true),
+                &[Row::Geo, Row::Walk, Row::Enemy][..],
+            ),
+        ];
+        for (rows, expected) in layouts {
             assert_eq!(Rows::from_bits(rows.bits()), rows);
             assert_eq!(rows.entries().collect::<Vec<_>>(), expected);
             assert_eq!(rows.next(), 10 + expected.len());
             assert_eq!(rows.at(rows.next()), None);
-            for after in [stock, geo, walk, both] {
+            assert_eq!(row_y(rows.next()), 177 + expected.len() * 16);
+            for (after, target) in layouts {
+                for (index, row) in expected.iter().enumerate() {
+                    let mapped = target.iter().position(|r| r == row).unwrap_or(target.len());
+                    assert_eq!(rows.remap(after, 10 + index), 10 + mapped);
+                }
                 assert_eq!(rows.remap(after, rows.next()), after.next());
                 assert_eq!(rows.remap(after, 9), 9);
                 assert_eq!(rows.remap(after, usize::MAX), after.next());
