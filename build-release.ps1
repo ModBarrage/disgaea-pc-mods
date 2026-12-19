@@ -1,20 +1,26 @@
-# Builds the two release files of Disgaea PC Mods, as the release was built:
-# disgaea-pc-mods.exe (the launcher) and disgaea1_pc_input.dll (the mod, shipped
-# as XINPUT9_1_0.dll). Run it from a clone of this repository:
+# Builds the release files of Disgaea PC Mods, as the release was built:
+# disgaea-pc-mods.exe (the launcher), disgaea1_pc_input.dll (the mod, shipped
+# as XINPUT9_1_0.dll) and disgaea-pc-mods-setup.exe (Setup, which carries the
+# zip's files). Run it from a clone of this repository:
 #
 #   powershell -ExecutionPolicy Bypass -File .\build-release.ps1
 #
-# It runs the two locked release builds with this repository's
+# It runs the locked release builds with this repository's
 # .cargo\config.toml and one more flag. Cargo checks arsenal out under your own
 # Cargo folder, and the compiler writes that folder's path into the programs
 # (the file name of a panic message). The script asks Cargo where it put
 # arsenal (`cargo metadata`) and passes `--remap-path-prefix=<that folder>=arsenal`
 # (The rustc book, "Remap source paths"), so the programs hold `arsenal\...`
-# instead of your path. It then checks that neither file holds that folder's
-# path or this clone's path, and prints the SHA-256 of each.
+# instead of your path. Setup is built last, from the zip's seven files exactly
+# as the first two builds wrote them, gathered in build-release\payload in the
+# target folder (the environment variable DISGAEA_PC_MODS_PAYLOAD names that
+# folder to Setup's build script). It then checks that no file holds that
+# folder's path, the target folder's path or this clone's path, and prints the
+# SHA-256 of each.
 #
 # Besides what Cargo itself writes (its target folder and its own folder), it
-# writes one file, build-release\remap.toml in the target folder.
+# writes build-release\remap.toml and the files of build-release\payload in the
+# target folder.
 
 $ErrorActionPreference = 'Continue'
 Set-StrictMode -Version 2
@@ -122,11 +128,46 @@ foreach ($b in $builds) {
     if ($LASTEXITCODE -ne 0) { Fail "cargo build of $($b.Package) failed (exit $LASTEXITCODE)" }
 }
 
-# Neither file may hold the checkout's path or this clone's path, as UTF-8 or
-# UTF-16LE text, with either slash.
+# The zip's seven files, by their names in the zip: the two programs just
+# built, the licence and the four packs' mod.json (the list Setup's build script
+# and Setup itself check, in its src\release-paths.in). A pack missing from mods,
+# or a folder holding anything else, stops the build.
+$payload = Join-Path $scratch 'payload'
+$files = [ordered]@{
+    'disgaea-pc-mods.exe' = Join-Path $target 'x86_64-pc-windows-msvc\release\disgaea-pc-mods.exe'
+    'XINPUT9_1_0.dll' = Join-Path $target 'i686-pc-windows-msvc\release\disgaea1_pc_input.dll'
+    'disgaea-pc-mods-LICENSE.txt' = Join-Path $root 'LICENSE'
+}
+foreach ($pack in 'geo-speed', 'walk-speed', 'skip-skill', 'enemy-speed') {
+    $files["mods\$pack\mod.json"] = Join-Path $root "mods\$pack\mod.json"
+}
+foreach ($name in $files.Keys) {
+    if (-not (Test-Path -LiteralPath $files[$name] -PathType Leaf)) { Fail "$($files[$name]) is missing" }
+    $to = Join-Path $payload $name
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $to) -ErrorAction Stop | Out-Null
+    Copy-Item -LiteralPath $files[$name] -Destination $to -Force -ErrorAction Stop
+}
+$present = @(Get-ChildItem -LiteralPath $payload -Recurse -File | ForEach-Object { $_.FullName.Substring($payload.Length + 1) } | Sort-Object)
+$wanted = @($files.Keys | Sort-Object)
+if (($present -join '|') -ne ($wanted -join '|')) {
+    Fail "$payload holds files besides the release's; move them out and run again"
+}
+$packs = @(Get-ChildItem -LiteralPath (Join-Path $root 'mods') -Directory -ErrorAction Stop | ForEach-Object { $_.Name } | Sort-Object)
+if (($packs -join '|') -ne ((@('enemy-speed', 'geo-speed', 'skip-skill', 'walk-speed')) -join '|')) {
+    Fail ("mods holds the packs " + ($packs -join ', ') + "; the release carries geo-speed, walk-speed, skip-skill and enemy-speed")
+}
+$env:DISGAEA_PC_MODS_PAYLOAD = $payload
+& cargo build --release --locked -p disgaea1-pc-installer --target x86_64-pc-windows-msvc --config $remapFile
+$built = $LASTEXITCODE
+Remove-Item Env:\DISGAEA_PC_MODS_PAYLOAD
+if ($built -ne 0) { Fail "cargo build of disgaea1-pc-installer failed (exit $built)" }
+$builds += @{ Package = 'disgaea1-pc-installer'; Triple = 'x86_64-pc-windows-msvc'; File = 'disgaea-pc-mods-setup.exe'; Zip = 'disgaea-pc-mods-setup.exe' }
+
+# No file may hold the checkout's path, the target folder's path or this
+# clone's path, as UTF-8 or UTF-16LE text, with either slash.
 $latin1 = [Text.Encoding]::GetEncoding(28591)
 $needles = @()
-foreach ($p in $checkout, $root) {
+foreach ($p in $checkout, $target, $root) {
     foreach ($spelling in $p, $p.Replace('\', '/')) {
         foreach ($encoding in [Text.Encoding]::UTF8, [Text.Encoding]::Unicode) {
             $needles += @{ Path = $p; Bytes = $latin1.GetString($encoding.GetBytes($spelling)) }
@@ -145,6 +186,6 @@ foreach ($b in $builds) {
     $rows += "$hash  $($b.Zip)  $path"
 }
 "Built with $($rustcInfo[0])"
-'SHA-256, file in the release zip, built file:'
+'SHA-256, release file (Setup, or a file in the zip), built file:'
 $rows
 exit 0

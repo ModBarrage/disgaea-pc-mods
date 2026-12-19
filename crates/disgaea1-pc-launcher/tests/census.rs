@@ -1,4 +1,5 @@
-//! A3: the native calls the launcher declares, read from its source. No network, no other
+//! A3: the native calls the launcher declares, read from its source (with the window helpers
+//! Setup shares: a text field, window text, text measuring and painting). No network, no other
 //! process's memory, no elevation; `unsafe` and `extern` only in `src/windows/raw.rs`.
 
 use std::collections::BTreeSet;
@@ -16,23 +17,31 @@ const ALLOWED: &[&str] = &[
     "DeleteObject",
     "DestroyWindow",
     "DispatchMessageW",
+    "DrawTextW",
     "EnableWindow",
+    "GetDC",
     "GetDpiForSystem",
     "GetFocus",
     "GetMessageW",
     "GetModuleHandleW",
     "GetSystemMetrics",
+    "GetWindowTextLengthW",
+    "GetWindowTextW",
     "InitCommonControls",
     "IsDialogMessageW",
     "LoadCursorW",
     "MessageBoxW",
     "Process32FirstW",
     "Process32NextW",
+    "RedrawWindow",
     "RegisterClassExW",
+    "ReleaseDC",
     "SHGetKnownFolderPath",
+    "SelectObject",
     "SendMessageW",
     "SetFocus",
     "SetProcessDpiAwarenessContext",
+    "SetWindowTextW",
     "ShowWindow",
     "SystemParametersInfoForDpi",
     "TerminateProcess",

@@ -1,10 +1,64 @@
 # Verify it yourself
 
-What the two programs in the release do on your PC, how to check that, and how
-to build them from this source. The short version is in the
+What the three programs in the release do on your PC, how to check that, and
+how to build them from this source. The short version is in the
 [README](README.md).
 
 ## What each program touches
+
+**Setup** (`disgaea-pc-mods-setup.exe`), which carries the zip's seven files
+and their SHA-256 inside it:
+
+- reads, and never changes, two registry values that name Steam's folder:
+  `SteamPath` under `HKEY_CURRENT_USER\Software\Valve\Steam` and
+  `InstallPath` under `HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Valve\Steam`;
+  then, in each folder they name, Steam's `steamapps\libraryfolders.vdf` and,
+  in each library, `steamapps\appmanifest_405900.acf`, to find the game
+  folder. A folder given on its command line is used instead;
+- before **Install** or **Update or repair**: checks that the folder holds
+  `dis1_st.exe`, reads it and `SUBDATA.DAT` and checks their SHA-256, lists
+  the names of the running programs to check that neither the game nor the
+  launcher is running, reads any `XINPUT9_1_0.dll` there to check that it is
+  one of this release's, and creates and deletes one empty file,
+  `disgaea-pc-mods-setup.check`, to check that it may write there;
+- before **Remove**: checks that the folder holds `dis1_st.exe` and the
+  launcher, with either no `XINPUT9_1_0.dll` or one of this release's (only
+  such a folder counts as an install of Disgaea PC Mods: with another mod's
+  `XINPUT9_1_0.dll` it offers **Install**, says that another mod is installed
+  and offers no **Remove**), that neither the game nor the
+  launcher is running, and that it may write there (the same empty file). The
+  game's own files need not be the originals. If a check fails, it says why
+  and changes nothing;
+- looks for `OpenAL32.dll`, `msvcr120.dll` and `msvcp120.dll` in the game
+  folder and Windows' 32-bit system folder, to tell you whether the game's
+  first start from Steam is still to be done;
+- **Install** or **Update or repair**: writes each of the seven files as
+  `<name>.setup-new`, reads it back and checks its SHA-256, then renames any
+  file it replaces to `<name>.setup-old` and the new one into its place,
+  creating `mods` and the pack folders when they are missing. The
+  `.setup-old` files are deleted once every file is in place; one that cannot
+  be deleted then is noted in `setup.log`, and the next install or Remove
+  deletes it. If any step fails, it puts every replaced file back and deletes
+  what it added. These `.setup-new` and `.setup-old` names, and
+  `disgaea-pc-mods-setup.check`, are Setup's own: a file under one of them
+  that a Setup stopped part way left behind is replaced. Settings files and
+  other packs are not touched;
+- writes `Disgaea PC Mods.lnk` to the desktop and to the Start menu's
+  Programs folder, where Windows says those are, when their boxes are ticked,
+  unless a shortcut of that name already opens something else;
+- adds lines to `%LOCALAPPDATA%\Disgaea PC Mods\setup.log`, and leaves it as it is
+  when it cannot read it;
+- with **Start Disgaea PC Mods now** ticked, starts `disgaea-pc-mods.exe` in
+  the game folder when you press **Finish**;
+- **Remove**: deletes exactly the files of the README's Remove list, and each
+  of the two shortcuts that opens the launcher in that folder. The launcher
+  goes last, and stays when anything else could not be removed or read, so
+  Setup offers Remove again.
+
+It has no code that writes the registry, and never writes `dis1_st.exe`, `SUBDATA.DAT` or another game
+file, and writes nowhere but the game folder, `%LOCALAPPDATA%\Disgaea PC Mods`
+and the two shortcuts. Its manifest asks Windows to run it as the user who
+starts it (`asInvoker`), so it never asks for administrator rights.
 
 **The launcher** (`disgaea-pc-mods.exe`):
 
@@ -121,8 +175,9 @@ were published, not what they do.
 
 **The released programs come from this source.** Build them yourself with
 `build-release.ps1` from a clone at the release's commit (see
-[Build from source](#build-from-source)) and compare the two SHA-256 values
-it prints with the published `disgaea-pc-mods.exe` and `XINPUT9_1_0.dll`.
+[Build from source](#build-from-source)) and compare the three SHA-256 values
+it prints with the published `disgaea-pc-mods-setup.exe`, `disgaea-pc-mods.exe`
+and `XINPUT9_1_0.dll`.
 Equal hashes show that the published programs are what this source builds
 with the pinned toolchain; they say nothing more about what the programs do.
 
@@ -130,6 +185,7 @@ with the pinned toolchain; they say nothing more about what the programs do.
 prompt, where `dumpbin` runs:
 
 ```text
+dumpbin /IMPORTS disgaea-pc-mods-setup.exe
 dumpbin /IMPORTS disgaea-pc-mods.exe
 dumpbin /IMPORTS XINPUT9_1_0.dll
 ```
@@ -137,7 +193,7 @@ dumpbin /IMPORTS XINPUT9_1_0.dll
 This lists every DLL each file imports, and each function it imports from
 it, including the ones the Rust standard library itself imports. Look for
 three things: no network library; no `USER32.dll` or `WINMM.dll` in the
-mod's list; and no `VCRUNTIME140.dll` or `api-ms-win-crt` library in either.
+mod's list; and no `VCRUNTIME140.dll` or `api-ms-win-crt` library in any.
 The mod imports `RtlCaptureContext` from `KERNEL32.dll`, as LLD links it;
 Microsoft's documentation of that function names `Kernel32.dll` as its DLL
 (Microsoft Learn, "RtlCaptureContext function (winnt.h)", Requirements). A
@@ -167,13 +223,19 @@ git grep -n -F "link(name" -- crates
 This finds those lines; read the functions declared in the block under
 each. The libraries are, in the launcher
 (`crates/disgaea1-pc-launcher/src/windows/raw.rs`) `user32`, `gdi32`,
-`kernel32`, `comctl32`, `shell32` and `ole32`; in the mod `kernel32`
+`kernel32`, `comctl32`, `shell32` and `ole32`; in Setup, which also uses the
+launcher's window code, `advapi32`, `ole32`, `shell32` and `user32`
+(`crates/disgaea1-pc-installer/src/windows/raw.rs`; `user32` for
+`PeekMessageW`, which drops keys pressed while Setup works, and for
+`GetWindowRect`, `GetClientRect` and `MoveWindow`, which fit the window to
+each page); in the mod `kernel32`
 (`crates/disgaea1-pc-input-core/src/windows.rs`).
 The mod also looks up the four XInput functions in Windows' own
 `xinput9_1_0.dll` by name while it runs (`GetProcAddress`, in
 `crates/disgaea1-pc-input-core/src/windows.rs`). Among the declared functions is
-no network call, and the launcher declares none that opens another
-program's memory or asks for administrator rights. This covers the
+no network call, and neither the launcher nor Setup declares one that opens
+another program's memory, writes the registry or asks for administrator
+rights. This covers the
 declarations you read; neither this check nor the import table shows a
 library that the standard library might load while running.
 
@@ -184,11 +246,12 @@ need no `extern` block, so search for them too:
 git grep -n -e "std::net" -e "process::Command" -- crates
 ```
 
-Here the one match is the launcher's own source test
-(`crates/disgaea1-pc-launcher/tests/census.rs`), which fails if the
-launcher's source names `std::net`. And every crate here other than the
-launcher and the mod's two (`disgaea1-pc-input` and `disgaea1-pc-input-core`)
-forbids `unsafe` code, which the compiler enforces: an
+Here the matches are the source tests of the launcher and Setup
+(`crates/disgaea1-pc-launcher/tests/census.rs` and
+`crates/disgaea1-pc-installer/tests/census.rs`), which fail if their sources
+name `std::net`. And every crate here other than the launcher, Setup and the
+mod's two (`disgaea1-pc-input` and `disgaea1-pc-input-core`) forbids `unsafe`
+code, which the compiler enforces: an
 `extern` block is `unsafe` code, so those crates cannot declare one. The same
 holds for every crate in arsenal (run the search in its clone):
 
@@ -210,6 +273,17 @@ the mod or your own install steps do on a real install. On a real install,
 on Windows 11, a playtest listed the game folder and the launcher's folder
 before and after each step: only the files named above changed. A standard
 (non-administrator) Windows account has not been tried.
+
+**What Setup writes.** Setup's tests run its finding, checks, install,
+update, failures and Remove against a recorded file system shaped like a real
+Steam install, and check every file it writes, renames and deletes:
+
+```text
+cargo test --locked -p disgaea1-pc-installer
+```
+
+On Windows 11, Setup was also run on a copy of the game folder: the folder's
+files were hashed before and after each step.
 
 **What is in the files.** Before release, every file of the unpacked release
 is scanned, byte by byte, for build-machine paths and other names that
@@ -245,36 +319,45 @@ powershell -ExecutionPolicy Bypass -File .\build-release.ps1
 ```
 
 This is how the release is built, and the only way to get the published
-hashes (with the same Visual Studio libraries, below). It runs the two
-locked release builds,
+hashes (with the same Visual Studio libraries, below). It runs the locked
+release builds,
 
 ```text
 cargo build --release --locked -p disgaea1-pc-launcher --target x86_64-pc-windows-msvc
 cargo build --release --locked -p disgaea1-pc-input --target i686-pc-windows-msvc
+cargo build --release --locked -p disgaea1-pc-installer --target x86_64-pc-windows-msvc
 ```
 
 with one more compiler flag, and ends by printing the compiler's version and
-the SHA-256 of each file.
+the SHA-256 of each file. Before the last build it copies the zip's seven
+files, as the first two builds wrote them, into `build-release\payload` in
+the target folder, and sets `DISGAEA_PC_MODS_PAYLOAD` to that folder; Setup's
+build script puts those files inside Setup, and stops the build unless the
+folder holds exactly those seven. Without that variable Setup is built empty
+and says that it is damaged.
 The flag is there because cargo keeps its copy of arsenal under your own
 Cargo folder (`%USERPROFILE%\.cargo` unless you set `CARGO_HOME`), and the
-compiler writes that copy's path into both programs, as the file name in
+compiler writes that copy's path into the programs, as the file name in
 some of arsenal's error messages. The script asks cargo where that copy is
 (`cargo metadata`) and has the compiler write `arsenal\...` in its place
-(`--remap-path-prefix`). It then checks that neither file holds that folder's
-path or your clone's path, and stops with an error if one does. It also stops
+(`--remap-path-prefix`). It then checks that no file holds that folder's
+path, the target folder's path or your clone's path, and stops with an error
+if one does. It also stops
 if `rustc` or `cargo` is not the pinned version, or if one of the environment
 variables it lists is set (ones that change the compiler, its flags or the
-release profile; it names the variable). Running the two commands above
-yourself also gives working programs, but they hold your own Cargo folder's
-path, so their hashes are not the published ones.
+release profile; it names the variable). Running the first two commands
+above yourself also gives a working launcher and mod, but they hold your own
+Cargo folder's path, so their hashes are not the published ones. Setup built
+by the third command alone is empty; it needs the payload folder the script
+stages.
 
 `.cargo\config.toml` sets how both Windows targets are linked. The release
 uses LLD, the linker that comes with the pinned Rust toolchain (`rust-lld`),
 not Microsoft's `link.exe`, so a builder needs nothing more for the linker
-than that toolchain. The Windows libraries both programs link against, the
+than that toolchain. The Windows libraries the programs link against, the
 static C runtime among them, still come from Visual Studio's C++ build tools
 and the Windows SDK, which is why you need them, and their code is part of
-both files. With LLD the file's timestamp is a hash of its own contents
+the files. With LLD the file's timestamp is a hash of its own contents
 (`/Brepro`), not the time of the build, and no PDB debug file is written
 (`/DEBUG:NONE`), so the files hold no PDB name either. The release's
 programs are built this way.
@@ -301,8 +384,11 @@ The release zip holds:
 | `mods\enemy-speed\mod.json` | `mods\enemy-speed\mod.json` in this repository |
 | `disgaea-pc-mods-LICENSE.txt` | `LICENSE` in this repository, renamed |
 
+Setup is published beside the zip, from
+`target\x86_64-pc-windows-msvc\release\disgaea-pc-mods-setup.exe`.
+
 The mod is a 32-bit DLL because the game is a 32-bit program; the launcher
-is 64-bit. `.cargo\config.toml` asks for the C runtime to be linked
+and Setup are 64-bit. `.cargo\config.toml` asks for the C runtime to be linked
 statically for both Windows targets (the `crt-static` target feature); the
 import check above shows whether it was. Cargo reads that file when you run
 it inside this repository. A `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS`
@@ -312,5 +398,5 @@ such as `%USERPROFILE%\.cargo\config.toml`, adds its flags to these (The Cargo
 Book, "Configuration"), so a build with such a file may not give the
 published files.
 
-On another system the launcher builds but only says that it runs on
-Windows, and the tests run: `cargo test --locked --workspace`.
+On another system the launcher and Setup build but only say that they run
+on Windows, and the tests run: `cargo test --locked --workspace`.

@@ -1,0 +1,11 @@
+// The release's seven files below the game folder, in install order: build.rs refuses a payload
+// folder that holds any other set, and tests/payload.rs holds this list to `expected_paths`.
+[
+    "mods\\geo-speed\\mod.json",
+    "mods\\walk-speed\\mod.json",
+    "mods\\skip-skill\\mod.json",
+    "mods\\enemy-speed\\mod.json",
+    "disgaea-pc-mods-LICENSE.txt",
+    "XINPUT9_1_0.dll",
+    "disgaea-pc-mods.exe",
+]

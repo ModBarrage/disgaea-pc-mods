@@ -1,0 +1,20 @@
+[package]
+name = "disgaea1-pc-installer"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "Windows installer for the Disgaea PC mods release: finds the Steam game, checks it, and installs or removes the launcher and mod pack"
+
+[[bin]]
+name = "disgaea-pc-mods-setup"
+path = "src/main.rs"
+
+[dependencies]
+disgaea1-pc-launcher = { path = "../disgaea1-pc-launcher" }
+sha256 = { git = "https://github.com/ModBarrage/arsenal", rev = "910e2ab0ca4e52d7fa76a7a94a5506a45ece0f95" }
+
+[build-dependencies]
+sha256 = { git = "https://github.com/ModBarrage/arsenal", rev = "910e2ab0ca4e52d7fa76a7a94a5506a45ece0f95" }
+
+[lints]
+workspace = true

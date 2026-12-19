@@ -16,8 +16,8 @@ The mods leave the original game files and Steam achievements alone.
 ## What you need
 
 - Windows 11, 64-bit.
-- Disgaea PC from Steam, with its original files. The launcher checks
-  `dis1_st.exe` and `SUBDATA.DAT` and stops if either has been changed;
+- Disgaea PC from Steam, with its original files. Setup and the launcher
+  check `dis1_st.exe` and `SUBDATA.DAT` and stop if either has been changed;
   Steam's file verification puts the originals back.
 
 This release cannot be used beside a mod that replaces `SUBDATA.DAT` or
@@ -27,25 +27,42 @@ brings its own `XINPUT9_1_0.dll`.
 
 1. Start the game once from Steam, then close it. Its first start installs
    two things the game needs; answer **Yes** if Windows asks.
-2. Download the zip from
+2. Download `disgaea-pc-mods-setup.exe` from
    [Releases](https://github.com/ModBarrage/disgaea-pc-mods/releases) and
-   unpack it.
+   run it. Setup is not signed, so Windows may show **Windows protected your
+   PC**: choose **More info**, then **Run anyway**.
+3. Setup finds the game in Steam and shows its folder. Choose **Browse** if
+   the game is somewhere else, then press **Install**.
+
+Setup checks the game folder first. If something is wrong, it says what to do
+and changes nothing. It adds a **Disgaea PC Mods** shortcut on the desktop and
+in the Start menu.
+
+Upgrading from 0.10, 0.11 or 0.12? Close the game and launcher, run Setup and
+choose **Update or repair**. Your settings are kept.
+
+Setup does not ask for administrator rights, has no code that writes the
+registry and has no network code. Its log is
+`%LOCALAPPDATA%\Disgaea PC Mods\setup.log`.
+
+### Without Setup
+
+1. Start the game once from Steam, then close it, as in step 1 above.
+2. Download the zip from Releases and unpack it.
 3. Open the game folder, the one that holds `dis1_st.exe`. If an
    `XINPUT9_1_0.dll` is already there and is not from an earlier version of
    this release, it belongs to another mod: remove that mod first.
 4. Copy `disgaea-pc-mods.exe`, `XINPUT9_1_0.dll` and the `mods` folder into
    the game folder.
 
-Upgrading from 0.10 or 0.11? Close the game and launcher, replace both programs
-and merge the new `mods` folder into the old one. Keep your settings files.
-
-There is no installer. Nothing asks for administrator rights or writes to
-the registry.
+To upgrade by hand, close the game and launcher, replace both programs and
+merge the new `mods` folder into the old one. Keep your settings files.
 
 ## Play
 
-1. Start `disgaea-pc-mods.exe` and press **Play**. Use it every time: started
-   from Steam, the game runs without the mods.
+1. Start the **Disgaea PC Mods** shortcut, or `disgaea-pc-mods.exe` in the
+   game folder, and press **Play**. Use it every time: started from Steam,
+   the game runs without the mods.
 
    The first time, Windows may show **Windows protected your PC**, because
    the launcher is not signed: choose **More info**, then **Run anyway**.
@@ -66,13 +83,23 @@ To play the plain game, untick **Mod Menu** in the launcher before Play.
 
 ## Remove
 
-Close the game, then delete from the game folder:
+Close the game, run Setup, choose the game folder and press **Remove**. It
+removes exactly the files below, and the two shortcuts if they open this copy.
+If a file cannot be removed, Setup says so and keeps the launcher, so you can
+close what holds the file and press **Remove** again.
 
-- `disgaea-pc-mods.exe`, `XINPUT9_1_0.dll` and `disgaea1-pc-input.log`;
+Without Setup, close the game, then delete from the game folder:
+
+- `disgaea-pc-mods.exe`, `XINPUT9_1_0.dll`, `disgaea-pc-mods-LICENSE.txt`
+  and `disgaea1-pc-input.log`;
 - in `mods`, the `geo-speed`, `walk-speed`, `skip-skill` and `enemy-speed`
   folders, `loader.json`, `loader-options.txt`, `geo-speed.txt`,
   `walk-speed.txt` and `enemy-speed.txt`. Remove
-  `mods` itself if it is empty.
+  `mods` itself if it is empty;
+- `disgaea-pc-mods.exe`, `XINPUT9_1_0.dll`, `disgaea-pc-mods-LICENSE.txt`
+  or a pack's `mod.json` with `.setup-new` or `.setup-old` added to its name
+  (`XINPUT9_1_0.dll.setup-old`, for example). Setup leaves these only if it
+  was stopped part way.
 
 Then delete `%LOCALAPPDATA%\Disgaea PC Mods`. The game runs as it did before.
 
@@ -85,6 +112,9 @@ The launcher says what stopped it in a message. Its log is
 
 ## What it does on your PC
 
+- **Setup** checks the game's files and puts the release's files in the
+  game folder, or removes them. It writes only to the game folder, to
+  `%LOCALAPPDATA%\Disgaea PC Mods` and to its two shortcuts.
 - **The launcher** checks the game's files, saves your choices, and starts
   the game. It writes only to the game's `mods` folder and to
   `%LOCALAPPDATA%\Disgaea PC Mods`.
@@ -92,7 +122,7 @@ The launcher says what stopped it in a message. Its log is
   controller library; it passes controller input on to the real one and
   changes the game's code in memory while the game runs. It keeps its log
   and your settings in the game folder.
-- Neither program has any network code.
+- None of the three programs has any network code.
 
 All of the source is here, and the release is built from it by one script.
 [VERIFY.md](VERIFY.md) lists every file each program reads and writes, the
@@ -129,10 +159,15 @@ On a separate four-tile path in a development build, Teleport took one
 movement frame and matched the destination and facing at 4x. Encounter
 interruptions with Teleport were tested in a model only.
 
+Setup was tested on Windows 11 at 100% display scaling, on a copy of the
+game: install, update with settings and another pack present, each of its
+checks, a forced failure that put every file back, and Remove back to the
+original files.
+
 ## Versions
 
-Launcher and Mod Menu 0.12.0 ship with Geo Speed and Walk Speed 0.10.0,
-Skip This Skill 0.1.0 and Enemy Turn Speed 0.1.0.
+Setup 0.1.0 installs launcher and Mod Menu 0.12.0 with Geo Speed and Walk
+Speed 0.10.0, Skip This Skill 0.1.0 and Enemy Turn Speed 0.1.0.
 
 ## Licence
 

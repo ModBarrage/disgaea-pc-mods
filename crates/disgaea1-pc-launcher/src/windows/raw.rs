@@ -310,19 +310,19 @@ fn size_of_u32<T>() -> u32 {
 
 /// Load Common Controls 6 for the window's visual styles, as the captured "Enabling Visual
 /// Styles" page asks of a program with the manifest `build.rs` embeds.
-pub(crate) fn common_controls() {
+pub fn common_controls() {
     // SAFETY: no arguments; it only registers control classes.
     unsafe { InitCommonControls() };
 }
 
 /// Make the process system DPI aware (SPEC B52). A refusal leaves it as the system scales it.
-pub(crate) fn dpi_aware() {
+pub fn dpi_aware() {
     // SAFETY: the argument is one of the documented DPI_AWARENESS_CONTEXT values.
     let _set = unsafe { SetProcessDpiAwarenessContext(dpi_awareness_context_system_aware()) };
 }
 
 /// The system DPI.
-pub(crate) fn dpi() -> u32 {
+pub fn dpi() -> u32 {
     // SAFETY: no arguments; returns a value.
     unsafe { GetDpiForSystem() }
 }
@@ -334,7 +334,7 @@ pub(crate) fn screen() -> (i32, i32) {
 }
 
 /// An error box over no window (SPEC B50).
-pub(crate) fn error_box(title: &str, text: &str) {
+pub fn error_box(title: &str, text: &str) {
     let (text, title) = (wide(text), wide(title));
     // SAFETY: both strings are NUL-terminated and live across the call.
     let _answer = unsafe {
@@ -384,7 +384,7 @@ pub(crate) fn local_app_data() -> io::Result<String> {
 ///
 /// # Errors
 /// The process snapshot failed.
-pub(crate) fn process_running(name: &str) -> io::Result<bool> {
+pub fn process_running(name: &str) -> io::Result<bool> {
     // SAFETY: documented flag; the process id is ignored for this flag.
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
     if snapshot == invalid_handle_value() {
@@ -433,7 +433,7 @@ pub(crate) fn process_running(name: &str) -> io::Result<bool> {
 }
 
 /// A process this launcher started.
-pub(crate) struct Child {
+pub struct Child {
     process: Handle,
 }
 
@@ -442,7 +442,7 @@ impl Child {
     ///
     /// # Errors
     /// `CreateProcessW` failed.
-    pub(crate) fn start(exe: &str, line: &str, folder: &str) -> io::Result<(Self, u32)> {
+    pub fn start(exe: &str, line: &str, folder: &str) -> io::Result<(Self, u32)> {
         let (exe, mut line, folder) = (wide(exe), wide(line), wide(folder));
         let mut startup = StartupInfoW {
             cb: size_of_u32::<StartupInfoW>(),
@@ -521,11 +521,11 @@ impl Drop for Child {
 
 /// A window or control.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Hwnd(Handle);
+pub struct Hwnd(Handle);
 
 /// What the window's message loop saw.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum UiEvent {
+pub enum UiEvent {
     /// A button or box was clicked or got Space: its id.
     Clicked(u16),
     /// Enter, with the focus on this window or control.
@@ -538,7 +538,7 @@ pub(crate) enum UiEvent {
 
 /// What a control is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Kind {
+pub enum Kind {
     /// Plain text.
     Text,
     /// A push button.
@@ -580,11 +580,11 @@ unsafe extern "system" fn window_proc(
 }
 
 /// A font for the window's controls.
-pub(crate) struct Font(Handle);
+pub struct Font(Handle);
 
 impl Font {
     /// The system message font at this DPI, bold when asked (SPEC B52).
-    pub(crate) fn message(dpi: u32, bold: bool) -> Option<Self> {
+    pub fn message(dpi: u32, bold: bool) -> Option<Self> {
         let empty = LogFontW {
             height: 0,
             width: 0,
@@ -650,7 +650,7 @@ impl Drop for Font {
 }
 
 /// The launcher's one top-level window.
-pub(crate) struct Main {
+pub struct Main {
     hwnd: Hwnd,
 }
 
@@ -667,7 +667,7 @@ impl Main {
     ///
     /// # Errors
     /// The class or the window could not be created.
-    pub(crate) fn new(title: &str, width: i32, height: i32, dpi: u32) -> io::Result<Self> {
+    pub fn new(title: &str, width: i32, height: i32, dpi: u32) -> io::Result<Self> {
         let class = wide("DisgaeaPcModsLauncher");
         let title = wide(title);
         // SAFETY: the predefined arrow cursor, as the documentation shows with a null instance.
@@ -729,7 +729,7 @@ impl Main {
     ///
     /// # Errors
     /// The control could not be created.
-    pub(crate) fn control(
+    pub fn control(
         &self,
         kind: Kind,
         text: &str,
@@ -770,7 +770,7 @@ impl Main {
     }
 
     /// The window itself.
-    pub(crate) fn hwnd(&self) -> Hwnd {
+    pub fn hwnd(&self) -> Hwnd {
         self.hwnd
     }
 
@@ -778,7 +778,7 @@ impl Main {
     ///
     /// # Errors
     /// `GetMessageW` failed.
-    pub(crate) fn run(&self, mut handle: impl FnMut(UiEvent) -> bool) -> io::Result<()> {
+    pub fn run(&self, mut handle: impl FnMut(UiEvent) -> bool) -> io::Result<()> {
         let mut msg = Msg {
             hwnd: null_mut(),
             message: 0,
@@ -838,7 +838,7 @@ fn focus() -> Option<Hwnd> {
 }
 
 /// Show or hide a window or control.
-pub(crate) fn show(hwnd: Hwnd, visible: bool) {
+pub fn show(hwnd: Hwnd, visible: bool) {
     // SAFETY: a window of this thread.
     let _was = unsafe { ShowWindow(hwnd.0, if visible { SW_SHOW } else { SW_HIDE }) };
 }
@@ -850,13 +850,171 @@ pub(crate) fn enable(hwnd: Hwnd, enabled: bool) {
 }
 
 /// Give a control the keyboard focus.
-pub(crate) fn set_focus(hwnd: Hwnd) {
+pub fn set_focus(hwnd: Hwnd) {
     // SAFETY: a window of this thread.
     let _previous = unsafe { SetFocus(hwnd.0) };
 }
 
 /// Tick or clear a check box.
-pub(crate) fn set_check(hwnd: Hwnd, on: bool) {
+pub fn set_check(hwnd: Hwnd, on: bool) {
     // SAFETY: a check box of this thread.
     unsafe { SendMessageW(hwnd.0, BM_SETCHECK, usize::from(on), 0) };
+}
+
+// Shared with Setup (`disgaea1-pc-installer`), which shows its window with this module's
+// window class, fonts, controls and key rules. The launcher built from this file must stay
+// byte for byte the v0.12.0 one, which Setup installs, so what Setup adds is added here at
+// the end of the file and marked `#[inline]`, which leaves the launcher's code generation as
+// it was: functions added above or without `#[inline]` changed the built launcher, these did
+// not (measured on Windows 11 on 2026-12-19 with build-release.ps1).
+
+#[link(name = "user32")]
+unsafe extern "system" {
+    fn SetWindowTextW(hwnd: Handle, text: *const u16) -> i32;
+    fn GetWindowTextW(hwnd: Handle, text: *mut u16, max: i32) -> i32;
+    fn GetWindowTextLengthW(hwnd: Handle) -> i32;
+    fn RedrawWindow(hwnd: Handle, rect: *const Rect, region: Handle, flags: u32) -> i32;
+    fn GetDC(hwnd: Handle) -> Handle;
+    fn ReleaseDC(hwnd: Handle, dc: Handle) -> i32;
+    fn DrawTextW(dc: Handle, text: *const u16, count: i32, rect: *mut Rect, format: u32) -> i32;
+}
+
+#[link(name = "gdi32")]
+unsafe extern "system" {
+    fn SelectObject(dc: Handle, object: Handle) -> Handle;
+}
+
+const ES_AUTOHSCROLL: u32 = 0x0080;
+const WS_EX_CLIENTEDGE: u32 = 0x0000_0200;
+const DT_WORDBREAK: u32 = 0x0000_0010;
+const DT_CALCRECT: u32 = 0x0000_0400;
+const DT_NOPREFIX: u32 = 0x0000_0800;
+const RDW_INVALIDATE: u32 = 0x0001;
+const RDW_ERASE: u32 = 0x0004;
+const RDW_ALLCHILDREN: u32 = 0x0080;
+const RDW_UPDATENOW: u32 = 0x0100;
+
+impl Hwnd {
+    /// The window handle, for calls this module does not make.
+    #[inline]
+    #[must_use]
+    pub fn raw(self) -> *mut c_void {
+        self.0
+    }
+}
+
+impl Main {
+    /// A one-line text field at this client rectangle with this id, text and font (Setup's
+    /// folder field; the launcher has none).
+    ///
+    /// # Errors
+    /// The control could not be created.
+    #[inline]
+    pub fn edit(
+        &self,
+        text: &str,
+        id: u16,
+        (x, y, width, height): (i32, i32, i32, i32),
+        font: &Font,
+    ) -> io::Result<Hwnd> {
+        let (class, text) = (wide("EDIT"), wide(text));
+        // SAFETY: a system class; strings outlive the call; a child's menu argument is its id.
+        let hwnd = unsafe {
+            CreateWindowExW(
+                WS_EX_CLIENTEDGE,
+                class.as_ptr(),
+                text.as_ptr(),
+                WS_CHILD | WS_TABSTOP | ES_AUTOHSCROLL,
+                x,
+                y,
+                width,
+                height,
+                self.hwnd.0,
+                usize::from(id) as Handle,
+                instance(),
+                null_mut(),
+            )
+        };
+        if hwnd.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: a live control and a live font.
+        unsafe { SendMessageW(hwnd, WM_SETFONT, font.0 as usize, 0) };
+        Ok(Hwnd(hwnd))
+    }
+}
+
+/// The height in pixels that `text` takes in `font` when it wraps at `width` pixels, as a
+/// plain-text control draws it, measured on the screen's device context before any window
+/// exists; 0 when it cannot be measured.
+#[inline]
+#[must_use]
+pub fn text_height(font: &Font, text: &str, width: i32) -> i32 {
+    let text = wide(text);
+    let mut rect = Rect {
+        left: 0,
+        top: 0,
+        right: width,
+        bottom: 0,
+    };
+    // SAFETY: a null window asks for the screen's device context, checked before use.
+    let dc = unsafe { GetDC(null_mut()) };
+    if dc.is_null() {
+        return 0;
+    }
+    // SAFETY: a live device context and font; the old font is selected back before release.
+    let height = unsafe {
+        let old = SelectObject(dc, font.0);
+        let drawn = DrawTextW(
+            dc,
+            text.as_ptr(),
+            -1,
+            &raw mut rect,
+            DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX,
+        );
+        SelectObject(dc, old);
+        drawn
+    };
+    // SAFETY: the screen device context GetDC returned, released once.
+    let _released = unsafe { ReleaseDC(null_mut(), dc) };
+    if height == 0 { 0 } else { rect.bottom }
+}
+
+/// Replace a window's or control's text.
+#[inline]
+pub fn set_text(hwnd: Hwnd, text: &str) {
+    let text = wide(text);
+    // SAFETY: a window of this thread and a NUL-terminated string that outlives the call.
+    let _set = unsafe { SetWindowTextW(hwnd.0, text.as_ptr()) };
+}
+
+/// A window's or control's text.
+#[inline]
+#[must_use]
+pub fn text(hwnd: Hwnd) -> String {
+    // SAFETY: a window of this thread.
+    let length = unsafe { GetWindowTextLengthW(hwnd.0) };
+    let Ok(length) = usize::try_from(length) else {
+        return String::new();
+    };
+    let mut buffer = vec![0u16; length + 1];
+    let capacity = i32::try_from(buffer.len()).unwrap_or(i32::MAX);
+    // SAFETY: the buffer is writable for `capacity` units, the terminating NUL included.
+    let copied = unsafe { GetWindowTextW(hwnd.0, buffer.as_mut_ptr(), capacity) };
+    let copied = usize::try_from(copied).unwrap_or(0).min(length);
+    String::from_utf16_lossy(&buffer[..copied])
+}
+
+/// Paint a window and its controls now, before the thread goes on to other work.
+#[inline]
+pub fn paint(hwnd: Hwnd) {
+    // SAFETY: a window of this thread; null rectangle and region mean the whole window.
+    let _painted = unsafe {
+        RedrawWindow(
+            hwnd.0,
+            null(),
+            null_mut(),
+            RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW,
+        )
+    };
 }

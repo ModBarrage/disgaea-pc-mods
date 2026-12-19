@@ -4,9 +4,11 @@ mod gui;
 mod host;
 #[expect(
     unsafe_code,
-    reason = "user32, gdi32, comctl32, kernel32, shell32 and ole32 are the Win32 window, font, control, process and known-folder APIs"
+    missing_debug_implementations,
+    clippy::must_use_candidate,
+    reason = "Win32 window, font, control, process and known-folder APIs, public for Setup"
 )]
-mod raw;
+pub mod raw;
 
 use crate::{Outcome, TITLE, join, play, startup};
 use std::process::ExitCode;

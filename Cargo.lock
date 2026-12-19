@@ -34,6 +34,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "disgaea1-pc-installer"
+version = "0.1.0"
+dependencies = [
+ "disgaea1-pc-launcher",
+ "sha256",
+]
+
+[[package]]
 name = "disgaea1-pc-launcher"
 version = "0.12.0"
 dependencies = [
