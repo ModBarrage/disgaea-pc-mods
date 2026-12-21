@@ -282,6 +282,7 @@ fn tick(base: usize, state: &mut State) {
         applied().any(|entry| entry == ("skip-skill/skip-skill", true)),
         *speed_state == SpeedState::Ready
             && applied().any(|entry| entry == ("enemy-speed/enemy-speed", true)),
+        *speed_state == SpeedState::Ready && geo::enabled(applied()) && super::geo::admitted(),
     );
     if *speed_state == SpeedState::Ready {
         let geo = super::geo::tick(base, geo::enabled(applied()));

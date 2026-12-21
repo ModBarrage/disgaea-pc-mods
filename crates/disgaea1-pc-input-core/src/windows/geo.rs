@@ -422,9 +422,15 @@ extern "C" fn chain() -> usize {
     done
 }
 
+/// Geo speed is admitted (its executable check passed on a frame it was
+/// on) and has not been refused since.
+pub(super) fn admitted() -> bool {
+    ADMITTED.load(Ordering::Acquire)
+}
+
 /// The battle phase and the enemy turn's step, read only in the enemy
 /// turn's phase 0xc8 (0 in any other, where no Geo test reads it).
-fn geo_words(base: usize) -> Option<(u32, u32)> {
+pub(super) fn geo_words(base: usize) -> Option<(u32, u32)> {
     let word = |rva: usize| read_word(base + rva).and_then(|word| u32::try_from(word).ok());
     let phase = word(geo::BATTLE_PHASE)?;
     let step = if phase == 0xc8 {

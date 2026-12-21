@@ -8,7 +8,7 @@ In PowerShell, run the command for your download in its folder.
 
 ```powershell
 Get-FileHash .\disgaea-pc-mods-setup.exe
-Get-FileHash .\disgaea-pc-mods-v0.12.1.zip
+Get-FileHash .\disgaea-pc-mods-v0.13.0.zip
 ```
 
 Compare the SHA-256 value with the one under **SHA-256** on the
@@ -85,11 +85,11 @@ via temporary `.new` files.
 
 ## Build from source
 
-For v0.12.1, clone the tagged source on Windows with Git, [rustup](https://rustup.rs/),
+For v0.13.0, clone the tagged source on Windows with Git, [rustup](https://rustup.rs/),
 Visual Studio C++ tools and the Windows SDK installed. Run in PowerShell.
 
 ```powershell
-git clone --branch v0.12.1 https://github.com/ModBarrage/disgaea-pc-mods.git
+git clone --branch v0.13.0 https://github.com/ModBarrage/disgaea-pc-mods.git
 cd disgaea-pc-mods
 powershell -ExecutionPolicy Bypass -File .\build-release.ps1
 ```
@@ -143,15 +143,16 @@ after install, update and removal on a disposable copy.
 
 ## Test results and limits
 
-Setup 0.1.0 installs launcher and Mod Menu 0.12.0, Geo Speed and Walk Speed
-0.10.0, Skip This Skill and Enemy Turn Speed 0.1.0.
+Setup 0.1.0 installs launcher and Mod Menu 0.13.0, Geo Speed 0.11.0,
+Walk Speed 0.10.0, Skip This Skill and Enemy Turn Speed 0.1.0.
 
-- Two Windows builds produced identical files. The documented build
-  environment used Windows 11 Pro 26H2, Visual Studio Community 2022 17.14,
-  MSVC 14.44.35207 and SDK 10.0.22621.0.
-- Setup passed install, update, refusal, rollback and removal checks on a
-  Windows 11 game copy at 100% scaling. Defender reported no threats in
-  Setup, the ZIP or its contents.
+- In development builds, skipping a Geo chain at 1×, 2× and 4× left the
+  same board and unit states as watching it play out. A 1× cascade took
+  about 54 seconds normally and 4 seconds with an early skip. Tests did
+  not cover every enemy-turn interaction or long runs of repeated skips.
+- The previous release (v0.12.1) used the same installer code with an older
+  payload. It passed install, update, refusal, rollback and removal checks
+  on a Windows 11 game copy at 100% scaling.
 - Development builds measured Blazing Knuckle at 7.36 seconds normally and
   2.56 with Skip, both costing 15 SP and awarding 9 EXP. One enemy turn took
   11.34, 5.35 and 2.82 seconds at 1×, 2× and 4×. Results vary.

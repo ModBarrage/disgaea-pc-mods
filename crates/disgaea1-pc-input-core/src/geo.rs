@@ -538,6 +538,16 @@ pub(crate) const fn in_sequence(phase: u32, step: u32, chained: bool) -> bool {
     phase == 0x96 || (phase == 0xc8 && step == 10) || (chained && geo_phase(phase, step))
 }
 
+/// Whether the battle is in a Geo sequence at the end of a frame, read from
+/// the phase words alone: [`in_sequence`] with the answer of the frame
+/// before as `chained`, so the gauge phase counts only when the chain's
+/// phase led to it with no frame outside a Geo phase between. Unlike the
+/// chain hook's latch it needs no hook, so it holds at 1x too. Unreadable
+/// words are no sequence.
+pub(crate) const fn sequence_after_frame(before: bool, words: Option<(u32, u32)>) -> bool {
+    matches!(words, Some((phase, step)) if in_sequence(phase, step, before))
+}
+
 /// The latch at the end of a frame, from `chained` (set by the chain hook
 /// in it or kept from before) and the phase words: kept while the frame
 /// ended in a Geo phase, cleared by any other frame or unreadable words.
@@ -2447,9 +2457,14 @@ mod tests {
             ((0xc8, 11), false, false, 1), // a later step 11 with no chain
         ];
         let mut chained = false;
+        // The hookless latch the skip reads gives the same answer at the
+        // end of every frame, with no chain hook (1x).
+        let mut seen = false;
         for (index, ((phase, step), chain, follow, gauge)) in frames.into_iter().enumerate() {
             chained |= chain;
             let words = Some((phase, step));
+            seen = sequence_after_frame(seen, words);
+            assert_eq!(seen, follow, "frame {index}");
             assert_eq!(
                 (
                     in_sequence(phase, step, chained),
@@ -2473,6 +2488,10 @@ mod tests {
         assert!(!chained_after_frame(false, Some((0x96, 0))));
         assert!(!chained_after_frame(true, None));
         assert!(chained_after_frame(true, Some((0xc8, 11))));
+        assert!(sequence_after_frame(false, Some((0x96, 0))));
+        assert!(!sequence_after_frame(true, None));
+        assert!(!sequence_after_frame(false, Some((0xa0, 0))));
+        assert!(sequence_after_frame(true, Some((0xa0, 0))));
     }
 
     #[test]

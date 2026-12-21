@@ -12,7 +12,7 @@ in memory, leaving the original files intact.
 | **Skip This Skill** | Skip one attack or skill animation. The next plays normally. |
 | **Enemy Turn Speed** | Speed up the entire enemy turn, including counters. |
 | **Walk Speed** | Move faster or teleport along a legal route. Movement limits and encounters still apply. |
-| **Geo Speed** | Speed up Geo Panel effects and shorten sounds without changing pitch. |
+| **Geo Speed** | Speed up Geo Panel effects and shorten sounds without changing pitch. Press once to skip a whole Geo chain. |
 
 ## Install
 
@@ -46,6 +46,11 @@ replace both binaries and merge the folders. Keep your settings files.
 For **Skip This Skill**, leave battle effects on. Release Confirm after
 starting an action. When **Skip** appears, tap **K**, **Enter** or the
 controller’s dialogue button. The screen fades through black as the action finishes.
+
+With **Geo Speed** on, tap Confirm when **Skip** appears to skip the rest of
+a Geo chain and its Bonus Gauge fill. This works at **1×**, **2×** and **4×**,
+even with Skip This Skill off. If you skipped the skill that started the chain,
+release Confirm and press it again for the chain.
 
 ## Remove
 
