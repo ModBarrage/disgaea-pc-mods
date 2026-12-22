@@ -49,7 +49,7 @@ pub(crate) fn show(setup: &Setup) -> io::Result<Outcome> {
         0
     };
     let first_height = MARGIN + LINE * 2 + BUTTON_HEIGHT + 8 + notice_height;
-    let second_height = MARGIN + LINE * (1 + i32::try_from(model.labels().len()).unwrap_or(4));
+    let second_height = MARGIN + LINE * (1 + i32::try_from(model.labels().len()).unwrap_or(5));
     let buttons_y = first_height.max(second_height) + 16;
     let height = buttons_y + BUTTON_HEIGHT + MARGIN;
     let main = Main::new(TITLE, scale(WIDTH), scale(height), dpi)?;

@@ -64,8 +64,72 @@ fn battle_options_follow_walk_and_retain_independent_values() {
 }
 
 #[test]
+fn cutscene_skip_is_fifth_off_by_default_and_independent_on_upgrade() {
+    use disgaea1_pc_launcher::{Control, Event, Outcome, Window, play};
+    let mut fake = Fake::game().with_packs();
+    for (pack, label, flag) in [
+        ("skip-skill", "Skip this skill", "3605"),
+        ("enemy-speed", "Enemy turn speed", "3606"),
+        ("skip-cutscene", "Skip cutscenes", "3607"),
+    ] {
+        let manifest = std::str::from_utf8(WALK_MANIFEST)
+            .unwrap()
+            .replace("walk-speed", pack)
+            .replace("Walk speed", label)
+            .replace("3599", flag);
+        fake.put(&format!("mods\\{pack}\\mod.json"), manifest.as_bytes());
+    }
+    let fresh = starting(&mut fake).unwrap();
+    assert_eq!(fresh.unsupported, Vec::<String>::new());
+    assert_eq!(Window::new(&fresh).pending(), [false; 5]);
+    fake.put("mods\\other\\mod.json", b"untouched");
+    fake.put("mods\\loader.json", br#"{"mod_menu":true,"extra":7}"#);
+    fake.put("mods\\loader-options.txt", b"disgaea1-mod-options 1\ngeo-speed/geo-speed on\nwalk-speed/walk-speed off\nskip-skill/skip-skill off\nenemy-speed/enemy-speed on\nother/x on\n");
+    let setup = starting(&mut fake).unwrap();
+    let mut window = Window::new(&setup);
+    window.event(Event::Press(Control::Advanced));
+    assert_eq!(
+        window.labels(),
+        [
+            "Geo speed",
+            "Walk speed",
+            "Skip this skill",
+            "Enemy turn speed",
+            "Skip cutscenes"
+        ]
+    );
+    assert_eq!(window.pending(), [true, false, false, true, false]);
+    window.event(Event::Toggle(Control::Option(4)));
+    window.event(Event::Press(Control::Back));
+    let Some(Outcome::Play(choice)) = window.event(Event::Press(Control::Play)) else {
+        panic!("Advanced must reach Play");
+    };
+    fake.answers = vec![(1_000, common::ready_log())];
+    play(&mut fake, &setup, &choice).unwrap();
+    assert_eq!(
+        fake.files[&join(HOME, "tables\\MENU.TXT")],
+        b"disgaea1-mod-menu 2\nopen 3600\ndone 3601\n\
+        option 3598 geo-speed/geo-speed on Geo speed\n\
+        option 3599 walk-speed/walk-speed off Walk speed\n\
+        option 3605 skip-skill/skip-skill off Skip this skill\n\
+        option 3606 enemy-speed/enemy-speed on Enemy turn speed\n\
+        option 3607 skip-cutscene/skip-cutscene on Skip cutscenes\nkeep other/x on\n"
+    );
+    assert_eq!(
+        fake.files[&join(GAME, "mods\\loader.json")],
+        br#"{"mod_menu":true,"extra":7}"#
+    );
+    let reopened = fake.setup();
+    assert!(reopened.saved["other/x"]);
+    assert_eq!(
+        Window::new(&reopened).pending(),
+        [true, false, false, true, true]
+    );
+}
+
+#[test]
 fn an_optional_folder_requires_its_manifest() {
-    for pack in ["skip-skill", "enemy-speed"] {
+    for pack in ["skip-skill", "enemy-speed", "skip-cutscene"] {
         let mut fake = Fake::game().with_packs();
         fake.put(&format!("mods\\{pack}\\readme.txt"), b"");
         assert_eq!(starting(&mut fake).unwrap_err(), Fatal::NoPack(pack));
@@ -129,7 +193,7 @@ fn startup_identifies_an_invalid_walk_pack_and_enforces_the_total_option_limit()
     );
     let walk = walk.replace(
         r#""flag":3599}"#,
-        r#""flag":3599},{"id":"extra","label":"Extra","flag":3596},{"id":"fifth","label":"Fifth","flag":3595}"#,
+        r#""flag":3599},{"id":"extra","label":"Extra","flag":3596},{"id":"fifth","label":"Fifth","flag":3595},{"id":"sixth","label":"Sixth","flag":3594}"#,
     );
     fake.put("mods\\geo-speed\\mod.json", geo.as_bytes());
     fake.put("mods\\walk-speed\\mod.json", walk.as_bytes());

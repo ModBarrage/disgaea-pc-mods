@@ -154,6 +154,7 @@ extern "C" fn frame() -> usize {
     // SAFETY: install matched this call's stock target, which takes no
     // arguments and loads every register it reads (RVA 0x8c480..0x8c4a5).
     let update: unsafe extern "C" fn() -> usize = unsafe { std::mem::transmute(base + UPDATE) };
+    super::story::before_update(base);
     // SAFETY: the same call the main loop made, on the same thread. The loop
     // reloads ECX and EDX right after it (RVA 0x3ccdc and 0x3cce1).
     let returned = unsafe { update() };
@@ -279,7 +280,7 @@ fn tick(base: usize, state: &mut State) {
     };
     let enemy = battle.tick(
         base,
-        applied().any(|entry| entry == ("skip-skill/skip-skill", true)),
+        |key| applied().any(|entry| entry == (key, true)),
         *speed_state == SpeedState::Ready
             && applied().any(|entry| entry == ("enemy-speed/enemy-speed", true)),
         *speed_state == SpeedState::Ready && geo::enabled(applied()) && super::geo::admitted(),

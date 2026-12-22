@@ -419,15 +419,15 @@ fn b33_archives_without_the_tables_name_the_step() {
 }
 
 #[test]
-fn b30_more_than_four_options_is_an_error() {
-    let five: Vec<MenuOption> = (0..5u16)
+fn b30_five_options_but_only_four_mode_filters() {
+    let mut five: Vec<MenuOption> = (0..5u16)
         .map(|n| option(&format!("o{n}"), 3594 + n, Some(("M", 12)), false))
         .collect();
-    let result = build_tables(
-        &subdata(&talk_table(), &script_table()),
-        &five,
-        &BTreeMap::new(),
-        &[],
-    );
-    assert!(matches!(result, Err(Fatal::Tables(_))), "{result:?}");
+    let stock = subdata(&talk_table(), &script_table());
+    let build = |options: &[MenuOption]| build_tables(&stock, options, &BTreeMap::new(), &[]);
+    assert!(matches!(build(&five), Err(Fatal::Tables(_))));
+    five[4].mode = None;
+    build(&five).expect("five rows fit when at most four add modes");
+    five.push(option("sixth", 3599, None, false));
+    assert!(matches!(build(&five), Err(Fatal::Tables(_))));
 }

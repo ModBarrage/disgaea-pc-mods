@@ -9,7 +9,7 @@ pub const HEADING_NEW: &str = "Install Disgaea PC Mods";
 pub const HEADING_INSTALLED: &str = "Disgaea PC Mods is installed in this game folder";
 /// The line under the heading, for a folder without an install.
 pub const INTRO_NEW: &str =
-    "Setup adds the Disgaea PC Mods launcher and the four mods to your Steam copy of Disgaea PC.";
+    "Setup adds the Disgaea PC Mods launcher and the five mods to your Steam copy of Disgaea PC.";
 /// The line under the heading, for a folder that holds an install.
 pub const INTRO_INSTALLED: &str = "Update or repair puts this version in place and keeps your settings. Remove takes the mods out of the game folder.";
 /// The folder field's label.
@@ -71,7 +71,7 @@ pub const USE_SHORTCUT: &str = "Start the game from the Disgaea PC Mods shortcut
 /// How to start the game, without a shortcut.
 pub const USE_PROGRAM: &str = "Start the game with disgaea-pc-mods.exe in the game folder every time. Started from Steam, it runs without the mods.";
 /// After a first install.
-pub const MODS_OFF: &str = "All four mods start off. Turn them on under Advanced.";
+pub const MODS_OFF: &str = "All five mods start off. Turn them on under Advanced.";
 /// After an update.
 pub const SETTINGS_KEPT: &str = "Your settings were kept. Turn mods on or off under Advanced.";
 /// A same-named desktop shortcut that opens something else.

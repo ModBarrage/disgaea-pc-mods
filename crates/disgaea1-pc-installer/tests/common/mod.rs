@@ -457,7 +457,7 @@ pub(crate) fn stock_bytes(name: &str) -> Vec<u8> {
     format!("stock {name}").into_bytes()
 }
 
-/// Stand-in bytes for the DLL of an earlier release (0, 1, 2: v0.10.0, v0.11.0, v0.12.0),
+/// Stand-in bytes for the DLL of an earlier release (indices 0–3: v0.10 through v0.13),
 /// which [`Fake`] hashes to that release's real SHA-256.
 pub(crate) fn earlier_dll(release: usize) -> Vec<u8> {
     format!("earlier dll {release}").into_bytes()
@@ -484,7 +484,7 @@ pub(crate) fn payload() -> Payload {
     let files: Vec<PayloadFile> = expected_paths()
         .into_iter()
         .map(|path| {
-            let bytes: &'static [u8] = Box::leak(format!("v0.12.0 {path}").into_bytes().into());
+            let bytes: &'static [u8] = Box::leak(format!("candidate {path}").into_bytes().into());
             PayloadFile {
                 path: Box::leak(path.into_boxed_str()),
                 sha256: Box::leak(sha256_hex(bytes).into_boxed_str()),
@@ -497,5 +497,5 @@ pub(crate) fn payload() -> Payload {
 
 /// The payload's bytes for one path.
 pub(crate) fn payload_bytes(path: &str) -> Vec<u8> {
-    format!("v0.12.0 {path}").into_bytes()
+    format!("candidate {path}").into_bytes()
 }

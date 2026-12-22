@@ -280,7 +280,7 @@ fn remember_tail(context: usize, pc: usize, steps: u32) {
 
 extern "C" fn apply_wait_load(context: usize, next: usize, duration: u32) -> u32 {
     let base = BASE.load(Ordering::Acquire);
-    if active_factor() == 1 || !read_word(base + geo::SCRIPT_LOCK).is_some_and(|lock| lock != 0) {
+    if active_factor() == 1 || read_word(base + geo::SCRIPT_LOCK).is_none_or(|lock| lock == 0) {
         return duration;
     }
     // The fixed Wait consists of its opcode, reserved byte and u16 duration.
@@ -288,8 +288,7 @@ extern "C" fn apply_wait_load(context: usize, next: usize, duration: u32) -> u32
     let tail = WAIT_TAILS
         .lock()
         .ok()
-        .map(|mut tails| tails.take(context, start))
-        .unwrap_or(0);
+        .map_or(0, |mut tails| tails.take(context, start));
     let (duration, extra) = walk::wait_load(duration, WALK_STEP.load(Ordering::Relaxed), tail);
     remember_tail(context, next, extra);
     duration
@@ -511,6 +510,13 @@ mod tests {
             );
         }
         assert_eq!(WAIT_TAILS.lock().unwrap().take(pointer, next), 4);
+        let unlocked = 0_u32;
+        for at in [(&raw const unlocked).addr(), usize::MAX - 1] {
+            BASE.store(at - geo::SCRIPT_LOCK, Ordering::Release);
+            WAIT_TAILS.lock().unwrap().remember(pointer, start, 3);
+            assert_eq!(apply_wait_load(pointer, next, 120), 120);
+            assert_eq!(WAIT_TAILS.lock().unwrap().take(pointer, start), 3);
+        }
         WALK_STEP.store(1, Ordering::Relaxed);
         ACTIVE.store(1, Ordering::Relaxed);
         BASE.store(old_base, Ordering::Release);

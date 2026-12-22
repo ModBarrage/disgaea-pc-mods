@@ -20,14 +20,14 @@ dependencies = [
 
 [[package]]
 name = "disgaea1-pc-input"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "disgaea1-pc-input-core",
 ]
 
 [[package]]
 name = "disgaea1-pc-input-core"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "disgaea1-script-core",
  "sha256",
@@ -43,7 +43,7 @@ dependencies = [
 
 [[package]]
 name = "disgaea1-pc-launcher"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "charset",
  "disgaea1-ola-core",

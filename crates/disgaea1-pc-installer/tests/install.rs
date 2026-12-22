@@ -26,6 +26,8 @@ fn installed_tree() -> Vec<String> {
         "mods\\enemy-speed\\mod.json",
         "mods\\geo-speed\\",
         "mods\\geo-speed\\mod.json",
+        "mods\\skip-cutscene\\",
+        "mods\\skip-cutscene\\mod.json",
         "mods\\skip-skill\\",
         "mods\\skip-skill\\mod.json",
         "mods\\walk-speed\\",
@@ -158,6 +160,32 @@ fn unticked_boxes_make_no_shortcut_and_say_how_to_start() {
     assert_eq!(
         done.lines(),
         [text::FIRST_START, text::USE_PROGRAM, text::MODS_OFF].map(str::to_owned)
+    );
+}
+
+#[test]
+fn update_from_013_adds_cutscene_skip_without_replacing_prior_selections() {
+    let mut fake = Fake::pc();
+    fake.folder(&format!("{GAME}\\mods"));
+    for pack in ["geo-speed", "walk-speed", "skip-skill", "enemy-speed"] {
+        fake.folder(&format!("{GAME}\\mods\\{pack}"));
+        fake.file(&format!("{GAME}\\mods\\{pack}\\mod.json"), pack.as_bytes());
+    }
+    fake.file(&format!("{GAME}\\{DLL}"), &earlier_dll(3));
+    fake.file(&format!("{GAME}\\{LAUNCHER}"), b"v0.13.0 launcher");
+    let path = format!("{GAME}\\mods\\loader-options.txt");
+    let saved = b"disgaea1-mod-options 1\nenemy-speed/enemy-speed off\ngeo-speed/geo-speed on\nskip-skill/skip-skill on\nwalk-speed/walk-speed off\n";
+    fake.file(&path, saved);
+    let ready =
+        disgaea1_pc_installer::check(&mut fake, GAME, &payload(), false).expect("supported DLL");
+    assert!(ready.installed);
+    let done = install(&mut fake, GAME, &payload(), BOTH, false).expect("updated");
+    assert!(done.updated && done.settings);
+    assert_eq!(fake.bytes(&path), Some(saved.as_slice()));
+    let fifth = "mods\\skip-cutscene\\mod.json";
+    assert_eq!(
+        fake.bytes(&format!("{GAME}\\{fifth}")),
+        Some(payload_bytes(fifth).as_slice())
     );
 }
 

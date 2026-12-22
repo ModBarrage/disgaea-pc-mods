@@ -278,7 +278,7 @@ impl fmt::Display for Fatal {
                 "mods\\{pack}\\mod.json: {why}. The mods cannot load without this file: copy the mods folder from the release into the game folder again, beside dis1_st.exe."
             ),
             Self::PackOptions => f.write_str(
-                "The shipped packs need distinct option flags, four options at most in total. Copy the mods folder from the release into the game folder again, beside dis1_st.exe.",
+                "The shipped packs need distinct option flags, at most five options and at most four modes. Copy the mods folder from the release into the game folder again, beside dis1_st.exe.",
             ),
             Self::Running => f.write_str("A Disgaea game is already running. Close it, then start disgaea-pc-mods again."),
             Self::Archive => f.write_str(

@@ -123,14 +123,14 @@ fn a_damaged_payload_is_refused() {
 
 #[test]
 fn the_earlier_dlls_are_the_published_zips() {
-    // SHA-256 of XINPUT9_1_0.dll in disgaea-pc-mods-v0.10.0.zip, v0.11.0 and v0.12.0 as
-    // published, measured 2026-12-19.
+    // SHA-256 of XINPUT9_1_0.dll in published zips, in order from 0.10 through 0.13.
     let published = [
         "77629ae54bbd5e709b37842c6e8fb6b80ca5441c403ced36ba87f54783eda361",
         "b60d10f98d1e4b40e761613be337a004016b642c7bcf28d2daed6052fa40c0cf",
         "99906e9f27b28762588fe44321e9594ea5b8ac346d3042d308dacf0888ce04fe",
+        "d1ad6952abd2130f0a2eb40709ebc776cd27433e6b9efe03543caf0d4c1397d6",
     ];
-    assert_eq!(EARLIER_DLLS, published);
+    assert_eq!(EARLIER_DLLS.as_slice(), published);
     for digest in published {
         assert!(payload().ours(digest), "{digest}");
     }
@@ -138,7 +138,7 @@ fn the_earlier_dlls_are_the_published_zips() {
 
 #[test]
 fn earlier_releases_count_as_ours() {
-    for release in 0..3 {
+    for release in 0..EARLIER_DLLS.len() {
         let mut fake = Fake::pc();
         fake.file(&format!("{GAME}\\{LAUNCHER}"), b"launcher");
         fake.file(&format!("{GAME}\\{DLL}"), &earlier_dll(release));

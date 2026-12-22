@@ -61,7 +61,7 @@ pub struct Installed {
     /// The folder held an install before (an update or repair).
     pub updated: bool,
     /// A settings file was there before and was kept, so the mods start as the player left
-    /// them; without one, all four start off (the launcher's default).
+    /// them; without one, all five start off (the launcher's default).
     pub settings: bool,
     /// The game's first start from Steam has not run on this PC (check B15).
     pub first_start: bool,

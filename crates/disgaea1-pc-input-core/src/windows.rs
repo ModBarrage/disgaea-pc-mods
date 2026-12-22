@@ -17,6 +17,7 @@ mod lab;
 mod menu;
 mod settings;
 mod sound;
+mod story;
 mod walk;
 
 use crate::admission::{

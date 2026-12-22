@@ -25,8 +25,14 @@ pub use steam::{Value, find_game, parse_keyvalues};
 pub use window::{Control, Event, Page, Request, Window};
 
 /// The packs the release carries, in release order: their folders in `mods\`, each with its
-/// `mod.json` (the launcher loads the same four).
-pub const PACKS: [&str; 4] = ["geo-speed", "walk-speed", "skip-skill", "enemy-speed"];
+/// `mod.json` (the launcher loads the same five).
+pub const PACKS: [&str; 5] = [
+    "geo-speed",
+    "walk-speed",
+    "skip-skill",
+    "enemy-speed",
+    "skip-cutscene",
+];
 /// The game's executable.
 pub const GAME_EXE: &str = "dis1_st.exe";
 /// The game's tables archive.
@@ -53,12 +59,13 @@ pub const HOME: &str = disgaea1_pc_launcher::TITLE;
 pub const SETUP_LOG: &str = "setup.log";
 /// Disgaea PC's Steam app id.
 pub const APP_ID: u32 = 405_900;
-/// SHA-256 of the `XINPUT9_1_0.dll` of releases v0.10.0, v0.11.0 and v0.12.0, from the
-/// published zips. The DLL Setup carries counts as ours too.
-pub const EARLIER_DLLS: [&str; 3] = [
+/// SHA-256 of `XINPUT9_1_0.dll` in the published zips, v0.10.0 through v0.13.0.
+/// The DLL Setup carries counts as ours too.
+pub const EARLIER_DLLS: [&str; 4] = [
     "77629ae54bbd5e709b37842c6e8fb6b80ca5441c403ced36ba87f54783eda361",
     "b60d10f98d1e4b40e761613be337a004016b642c7bcf28d2daed6052fa40c0cf",
     "99906e9f27b28762588fe44321e9594ea5b8ac346d3042d308dacf0888ce04fe",
+    "d1ad6952abd2130f0a2eb40709ebc776cd27433e6b9efe03543caf0d4c1397d6",
 ];
 /// The libraries the 32-bit game imports that Steam's first start of the game installs into
 /// the 32-bit system folder: OpenAL and the Visual C++ 2013 runtime (`dis1_st.exe`'s import

@@ -3,7 +3,7 @@
 
 use disgaea1_pc_installer::expected_paths;
 
-const RELEASE: [&str; 7] = include!("../src/release-paths.in");
+const RELEASE: [&str; 8] = include!("../src/release-paths.in");
 
 #[test]
 fn the_build_scripts_list_is_the_installers() {

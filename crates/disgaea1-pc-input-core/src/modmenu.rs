@@ -177,7 +177,7 @@ fn flag_id(text: Option<&str>) -> Result<u16, String> {
 
 /// ASCII letters, digits and spaces as full-width CP932 with a NUL: digits
 /// from 0x824F, capitals from 0x8260, small letters from 0x8281, space 0x8140.
-fn full_width(label: &str) -> Result<Vec<u8>, String> {
+pub(super) fn full_width(label: &str) -> Result<Vec<u8>, String> {
     if label.is_empty() || label.len() > MAX_LABEL {
         return Err(format!("a label has 1 to {MAX_LABEL} characters"));
     }

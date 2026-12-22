@@ -31,11 +31,10 @@ pub fn build_tables(
     saved: &BTreeMap<String, bool>,
     installed: &[String],
 ) -> Result<Built, Fatal> {
-    if options.len() > 4 {
-        return Err(Fatal::Tables(format!(
-            "{} options; the mod list takes at most 4",
-            options.len()
-        )));
+    if !crate::setup::fits_menu(options) {
+        return Err(Fatal::Tables(
+            "the mod list takes at most five options, including at most four modes".to_owned(),
+        ));
     }
     let (script, talk) = stock(subdata)?;
     let File::Talk(mut talk) = File::parse(&talk, "talk").map_err(|e| step("TALK.DAT", &e))? else {

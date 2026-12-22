@@ -11,7 +11,7 @@
 # (the file name of a panic message). The script asks Cargo where it put
 # arsenal (`cargo metadata`) and passes `--remap-path-prefix=<that folder>=arsenal`
 # (The rustc book, "Remap source paths"), so the programs hold `arsenal\...`
-# instead of your path. Setup is built last, from the zip's seven files exactly
+# instead of your path. Setup is built last, from the zip's eight files exactly
 # as the first two builds wrote them, gathered in build-release\payload in the
 # target folder (the environment variable DISGAEA_PC_MODS_PAYLOAD names that
 # folder to Setup's build script). It then checks that no file holds that
@@ -128,8 +128,8 @@ foreach ($b in $builds) {
     if ($LASTEXITCODE -ne 0) { Fail "cargo build of $($b.Package) failed (exit $LASTEXITCODE)" }
 }
 
-# The zip's seven files, by their names in the zip: the two programs just
-# built, the licence and the four packs' mod.json (the list Setup's build script
+# The zip's eight files, by their names in the zip: the two programs just
+# built, the licence and the five packs' mod.json (the list Setup's build script
 # and Setup itself check, in its src\release-paths.in). A pack missing from mods,
 # or a folder holding anything else, stops the build.
 $payload = Join-Path $scratch 'payload'
@@ -138,7 +138,8 @@ $files = [ordered]@{
     'XINPUT9_1_0.dll' = Join-Path $target 'i686-pc-windows-msvc\release\disgaea1_pc_input.dll'
     'disgaea-pc-mods-LICENSE.txt' = Join-Path $root 'LICENSE'
 }
-foreach ($pack in 'geo-speed', 'walk-speed', 'skip-skill', 'enemy-speed') {
+$releasePacks = @('geo-speed', 'walk-speed', 'skip-skill', 'enemy-speed', 'skip-cutscene')
+foreach ($pack in $releasePacks) {
     $files["mods\$pack\mod.json"] = Join-Path $root "mods\$pack\mod.json"
 }
 foreach ($name in $files.Keys) {
@@ -153,8 +154,8 @@ if (($present -join '|') -ne ($wanted -join '|')) {
     Fail "$payload holds files besides the release's; move them out and run again"
 }
 $packs = @(Get-ChildItem -LiteralPath (Join-Path $root 'mods') -Directory -ErrorAction Stop | ForEach-Object { $_.Name } | Sort-Object)
-if (($packs -join '|') -ne ((@('enemy-speed', 'geo-speed', 'skip-skill', 'walk-speed')) -join '|')) {
-    Fail ("mods holds the packs " + ($packs -join ', ') + "; the release carries geo-speed, walk-speed, skip-skill and enemy-speed")
+if (($packs -join '|') -ne (($releasePacks | Sort-Object) -join '|')) {
+    Fail ("mods holds the packs " + ($packs -join ', ') + "; the release carries " + ($releasePacks -join ', '))
 }
 $env:DISGAEA_PC_MODS_PAYLOAD = $payload
 & cargo build --release --locked -p disgaea1-pc-installer --target x86_64-pc-windows-msvc --config $remapFile

@@ -5,7 +5,19 @@ use json::Value;
 use std::collections::BTreeMap;
 
 pub(crate) const OPTIONS_HEADER: &str = "disgaea1-mod-options 1";
-const PACKS: [&str; 4] = ["geo-speed", "walk-speed", "skip-skill", "enemy-speed"];
+const PACKS: [&str; 5] = [
+    "geo-speed",
+    "walk-speed",
+    "skip-skill",
+    "enemy-speed",
+    "skip-cutscene",
+];
+
+/// Only modes use TALK's four positive and four negative filter slots.
+pub(crate) fn fits_menu(options: &[MenuOption]) -> bool {
+    options.len() <= PACKS.len() && options.iter().filter(|o| o.mode.is_some()).count() <= 4
+}
+
 /// The scenario flags the menu script and the list use (menu.py `LOADER_FLAGS`).
 pub(crate) const LOADER_FLAGS: std::ops::RangeInclusive<u64> = 3600..=3601;
 
@@ -41,7 +53,7 @@ pub fn startup(host: &mut impl Host, game: &str, home: &str) -> Result<Setup, Fa
             .read(&join(&join(&mods, pack), "mod.json"))
             .map_err(|e| Fatal::Manifest(pack, format!("could not be read: {e}")))?
         else {
-            if matches!(pack, "skip-skill" | "enemy-speed")
+            if matches!(pack, "skip-skill" | "enemy-speed" | "skip-cutscene")
                 && !installed.iter().any(|id| id == pack)
             {
                 continue;
@@ -51,7 +63,7 @@ pub fn startup(host: &mut impl Host, game: &str, home: &str) -> Result<Setup, Fa
         options.extend(manifest(pack, &bytes, &saved).map_err(|e| Fatal::Manifest(pack, e))?);
     }
     let flags: std::collections::BTreeSet<_> = options.iter().map(|option| option.flag).collect();
-    if flags.len() != options.len() || options.len() > 4 {
+    if flags.len() != options.len() || !fits_menu(&options) {
         return Err(Fatal::PackOptions);
     }
     let unsupported = installed
@@ -279,8 +291,11 @@ fn manifest(
     let mut flags: Vec<u16> = options.iter().map(|o| o.flag).collect();
     flags.sort_unstable();
     flags.dedup();
-    if flags.len() != options.len() || options.len() > 4 {
-        return Err("the options need distinct flags, four options at most".to_owned());
+    if flags.len() != options.len() || !fits_menu(&options) {
+        return Err(
+            "the options need distinct flags, at most five options and at most four modes"
+                .to_owned(),
+        );
     }
     Ok(options)
 }

@@ -2,13 +2,14 @@
 
 [**Download Setup**](https://github.com/ModBarrage/disgaea-pc-mods/releases/latest/download/disgaea-pc-mods-setup.exe) · [ZIP, release notes and checksums](https://github.com/ModBarrage/disgaea-pc-mods/releases/latest)
 
-Four optional battle mods for **Disgaea PC on Steam, Windows 11 (64-bit)**.
+Five optional mods for **Disgaea PC on Steam, Windows 11 (64-bit)**.
 Linux and Steam Deck are unsupported.
 Steam achievements stay enabled. The mods run offline and change the game
 in memory, leaving the original files intact.
 
-| Mod | In battle |
+| Mod | What it does |
 | --- | --- |
+| **Skip cutscenes** | Skip the rest of a story sequence. Choices and save prompts wait for you. |
 | **Skip This Skill** | Skip one attack or skill animation. The next plays normally. |
 | **Enemy Turn Speed** | Speed up the entire enemy turn, including counters. |
 | **Walk Speed** | Move faster or teleport along a legal route. Movement limits and encounters still apply. |
@@ -19,7 +20,7 @@ in memory, leaving the original files intact.
 1. Run the game once through Steam, then close the game and launcher.
    Remove any other mod that supplies `XINPUT9_1_0.dll` or changes `SUBDATA.DAT`.
 2. Run `disgaea-pc-mods-setup.exe`. Check the game folder or choose **Browse**.
-3. Choose **Install**. Upgrading from 0.10–0.12? Choose **Update or repair** to keep your settings.
+3. Choose **Install**. Upgrading from 0.10–0.13? Choose **Update or repair** to keep your settings.
 
 Setup and the launcher are unsigned. If Windows warns you, [verify the download](VERIFY.md#checks-you-can-repeat)
 before choosing **More info → Run anyway**.
@@ -43,6 +44,13 @@ replace both binaries and merge the folders. Keep your settings files.
    Choose **1×**, **2×** (default) or **4×**. For **Teleport**, step right
    past **4×** on Walk Speed. Settings persist. The fastest active speed wins.
 
+For **Skip cutscenes**, tap the button shown beside **Skip** (default **I**
+on keyboard, **Y** or **Triangle** on controller). Confirm still advances
+dialogue one page at a time. You can start skipping partway through a scene.
+The screen fades to black while the story plays out, then returns for gameplay,
+a decision or a save prompt. To skip again after a choice, wait for the prompt
+and press again. This option starts off even when updating from 0.13.
+
 For **Skip This Skill**, leave battle effects on. Release Confirm after
 starting an action. When **Skip** appears, tap **K**, **Enter** or the
 controller’s dialogue button. The screen fades through black as the action finishes.
@@ -64,7 +72,7 @@ program holding them and retry.
 Delete only these items from the game folder.
 
 - `disgaea-pc-mods.exe`, `XINPUT9_1_0.dll`, `disgaea-pc-mods-LICENSE.txt` and `disgaea1-pc-input.log`.
-- Inside `mods`, the `geo-speed`, `walk-speed`, `skip-skill` and `enemy-speed` folders,
+- Inside `mods`, the `geo-speed`, `walk-speed`, `skip-skill`, `enemy-speed` and `skip-cutscene` folders,
   plus `loader.json`, `loader-options.txt`, `geo-speed.txt`, `walk-speed.txt` and `enemy-speed.txt`.
   Delete `mods` only if empty.
 - Any `.setup-new` or `.setup-old` copies of the launcher, DLL, license or these packs’ `mod.json` files.

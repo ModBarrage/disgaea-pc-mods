@@ -9,7 +9,7 @@
 //! The payload: every file under the folder `DISGAEA_PC_MODS_PAYLOAD` names, embedded with its
 //! path below that folder (backslashes) and its SHA-256, in byte order of the path.
 //! `build-release.ps1` stages that folder from the launcher and DLL it has just built. The
-//! folder must hold exactly the release's seven files (`src/release-paths.in`), or the build
+//! folder must hold exactly the release's eight files (`src/release-paths.in`), or the build
 //! fails. Without the variable the payload is empty and the program says that it is damaged.
 
 use std::fmt::Write as _;
@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::{env, fs};
 
 const PAYLOAD: &str = "DISGAEA_PC_MODS_PAYLOAD";
-const RELEASE: [&str; 7] = include!("src/release-paths.in");
+const RELEASE: [&str; 8] = include!("src/release-paths.in");
 
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
